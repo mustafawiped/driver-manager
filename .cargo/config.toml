@@ -1,0 +1,8 @@
+# .cargo/config.toml (workspace root)
+[env]
+TS_RS_EXPORT_DIR = { value = "ui/src/bindings", relative = true }
+TS_RS_LARGE_INT = "number"
+
+# Static C runtime for every binary, so dm-helper imports no VCRUNTIME DLL (ARCHITECTURE.md 4.3).
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

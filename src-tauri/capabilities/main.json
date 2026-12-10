@@ -1,0 +1,10 @@
+{
+  "identifier": "main",
+  "description": "The main window. Phase 2: the read-only inventory commands. No core permissions.",
+  "windows": ["main"],
+  "permissions": [
+    "allow-get-system-info",
+    "allow-scan-devices",
+    "allow-get-device-detail"
+  ]
+}

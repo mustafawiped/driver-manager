@@ -1,0 +1,6 @@
+# rust-toolchain.toml
+[toolchain]
+channel = "stable"        # Phase 2 was built and tested with 1.100.1 (MSRV 1.92)
+profile = "minimal"
+components = ["rustfmt", "clippy"]
+targets = ["x86_64-pc-windows-msvc"]

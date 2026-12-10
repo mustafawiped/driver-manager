@@ -1,0 +1,134 @@
+/* App frame: header, banners and the two panes. */
+
+.app {
+  display: grid;
+  grid-template-rows: var(--header-height) auto minmax(0, 1fr);
+  height: 100%;
+}
+
+/* The header shares the workspace's columns, so the identity button lines up with the
+   detail pane's content and the actions with its right edge. */
+.header {
+  display: grid;
+  grid-template-columns: var(--list-width) minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--gutter);
+  padding: 0 var(--gutter);
+  min-width: 0;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  /* Pane border plus toolbar padding: the mark sits on the filter box's left edge. */
+  padding-left: 13px;
+  font-size: var(--text-14);
+  font-weight: var(--weight-bold);
+  white-space: nowrap;
+}
+
+.app-mark {
+  color: var(--ink);
+}
+
+.app-mark-notch {
+  fill: var(--paper);
+}
+
+.identity {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+  height: 32px;
+  /* The icon starts where the detail content starts: the pane's border and padding, less
+     this button's own border and padding. */
+  margin-left: calc(var(--detail-pad-x) - 10px);
+  padding: 0 10px;
+  /* A resting outline says it is a button: it is the way back to the overview. 80% of
+     --ink-3 over the paper keeps the outline above 3:1 against the paper and the sheet in
+     both schemes (light 3.3 / 3.6, dark 4.8 / 4.5). */
+  border: 1px solid color-mix(in srgb, var(--ink-3) 80%, var(--paper));
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--text-14);
+  font-weight: var(--weight-medium);
+}
+
+.identity:hover {
+  background: var(--hover);
+}
+
+/* The overview is showing: filled like the sheet it opens, and marked by an ink bar along
+   the bottom edge, a cue that does not rest on the faint fill alone. */
+.identity[aria-current="true"] {
+  background: var(--sheet);
+  box-shadow: inset 0 -2px 0 var(--ink);
+}
+
+.identity svg {
+  color: var(--ink-2);
+}
+
+.identity-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.banners {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0 var(--gutter) var(--gutter);
+}
+
+.banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 14px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-pane);
+  background: var(--sheet);
+  color: var(--ink-2);
+  font-size: var(--text-13);
+}
+
+.banner svg {
+  margin-top: 1px;
+  color: var(--ink-2);
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: var(--list-width) minmax(0, 1fr);
+  gap: var(--gutter);
+  min-height: 0;
+  padding: 0 var(--gutter) var(--gutter);
+}
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-pane);
+  background: var(--sheet);
+}
+
+.banners:empty {
+  padding: 0;
+}

@@ -1,0 +1,329 @@
+/* Buttons, inputs, the switch, badges and markers. */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  color: var(--ink);
+  font-size: var(--text-13);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.button:hover:not(:disabled, [aria-disabled="true"]) {
+  background: var(--sheet-2);
+}
+
+.button:active:not(:disabled, [aria-disabled="true"]) {
+  background: var(--neutral-bg);
+}
+
+/* aria-disabled: unavailable for now (a scan runs) but keeps keyboard focus. */
+.button:disabled,
+.button[aria-disabled="true"] {
+  color: var(--ink-3);
+  cursor: default;
+}
+
+.button svg {
+  color: var(--ink-2);
+}
+
+.button:disabled svg,
+.button[aria-disabled="true"] svg {
+  color: var(--ink-3);
+}
+
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink-3);
+}
+
+.icon-button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.icon-button:active {
+  background: var(--press);
+}
+
+/* A button that reads as a link: used where a value leads to another device. */
+.link-button {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-weight: var(--weight-medium);
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--rule-strong);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.link-button:hover {
+  text-decoration-color: currentColor;
+}
+
+/* Rescan in progress. */
+.spin {
+  animation: spin 900ms linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}
+
+/* Filter box */
+
+.filter {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+}
+
+.filter:hover {
+  border-color: var(--ink-3);
+}
+
+.filter:focus-within {
+  border-color: var(--ink);
+  outline: 1px solid var(--ink);
+}
+
+.filter-icon {
+  margin-left: 10px;
+  color: var(--ink-3);
+}
+
+.filter-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--space-2);
+  border: 0;
+  background: transparent;
+  font-size: var(--text-14);
+}
+
+.filter-input:focus-visible {
+  outline: none;
+}
+
+.filter-input::placeholder {
+  color: var(--ink-3);
+  opacity: 1;
+}
+
+.filter-input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+/* Unavailable while Windows is read or after a failed scan: a filled, quieter field. */
+.filter.is-disabled,
+.filter.is-disabled:hover {
+  border-color: var(--rule);
+  background: var(--sheet-2);
+}
+
+.filter-input:disabled {
+  color: var(--ink-3);
+  cursor: not-allowed;
+}
+
+/* Matches while a filter is active, at the end of the field. */
+.filter-count {
+  flex: none;
+  margin: 0 4px 0 6px;
+  color: var(--ink-3);
+  font-size: var(--text-12);
+  white-space: nowrap;
+}
+
+.filter-key {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  margin-right: 6px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 4px;
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-12);
+  line-height: 1;
+}
+
+.filter:focus-within .filter-key {
+  display: none;
+}
+
+.filter-clear {
+  width: 24px;
+  height: 24px;
+  margin-right: 3px;
+}
+
+/* Switch: a button with role="switch"; the whole label toggles. */
+
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  align-self: start;
+  padding: 2px 4px 2px 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--ink-2);
+  font-size: var(--text-13);
+  text-align: left;
+}
+
+.switch:hover:not([aria-disabled="true"]) {
+  color: var(--ink);
+}
+
+/* Unavailable while a scan runs; it keeps keyboard focus (aria-disabled). */
+.switch[aria-disabled="true"] {
+  color: var(--ink-3);
+  cursor: default;
+}
+
+.switch-track {
+  position: relative;
+  flex: none;
+  width: 28px;
+  height: 16px;
+  border: 1.5px solid var(--ink-3);
+  border-radius: var(--radius-pill);
+  transition:
+    background-color var(--fade) var(--ease),
+    border-color var(--fade) var(--ease);
+}
+
+.switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ink-3);
+  transition:
+    transform var(--fade) var(--ease),
+    background-color var(--fade) var(--ease);
+}
+
+.switch[aria-checked="true"] .switch-track {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+
+.switch[aria-checked="true"] .switch-thumb {
+  background: var(--sheet);
+  transform: translateX(12px);
+}
+
+/* Status badge: text and icon on a tinted pill, never colour alone. */
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 22px;
+  padding: 0 9px 0 7px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background: var(--tone-bg);
+  color: var(--tone);
+  font-size: var(--text-12);
+  font-weight: var(--weight-medium);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* Condition marker: icon and label in the condition's tone. */
+
+.marker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--tone);
+  font-size: var(--text-13);
+  font-weight: var(--weight-medium);
+}
+
+.marker-detail {
+  color: var(--ink-2);
+  font-weight: var(--weight-regular);
+}
+
+/* Small neutral tag, e.g. "Matched the installed driver". */
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 22px;
+  padding: 0 9px 0 7px;
+  border-radius: var(--radius-pill);
+  background: var(--neutral-bg);
+  color: var(--ink-2);
+  font-size: var(--text-12);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+/* Copy button: appears on hover of its row and whenever it has keyboard focus. */
+
+.copy {
+  opacity: 0;
+  transition: opacity var(--fade) var(--ease);
+}
+
+.copy:focus-visible,
+.copy.is-copied,
+:is(li, .kv-row, .regmap-raw):hover .copy {
+  opacity: 1;
+}
+
+.copy.is-copied {
+  color: var(--ok);
+}
+
+/* Touch screens have no hover: show the copy buttons all the time. */
+@media (hover: none) {
+  .copy {
+    opacity: 1;
+  }
+}

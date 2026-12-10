@@ -1,0 +1,101 @@
+// Builders for unit tests. Not imported by application code.
+import type { DevNodeState } from "../bindings/DevNodeState";
+import type { Device } from "../bindings/Device";
+import type { DeviceView } from "../bindings/DeviceView";
+import type { InstalledDriver } from "../bindings/InstalledDriver";
+import type { SystemInfo } from "../bindings/SystemInfo";
+
+export function driver(overrides: Partial<InstalledDriver> = {}): InstalledDriver {
+  return {
+    infName: "oem42.inf",
+    infSection: null,
+    provider: "Intel",
+    version: "1.0.0.0",
+    date: "2024-03-01",
+    description: null,
+    matchingDeviceId: null,
+    rank: 0x00ff_0000,
+    signature: null,
+    inbox: false,
+    ...overrides,
+  };
+}
+
+/** A present, started device without a problem; not hidden, not raw-capable. */
+export function state(overrides: Partial<DevNodeState> = {}): DevNodeState {
+  return {
+    present: true,
+    started: true,
+    disabled: false,
+    problem: null,
+    problemStatus: null,
+    hidden: false,
+    rawDeviceOk: false,
+    ...overrides,
+  };
+}
+
+export function view(device: Partial<Device> = {}, rest: Partial<Omit<DeviceView, "device">> = {}): DeviceView {
+  return {
+    device: {
+      id: `ROOT\\TEST\\${device.name ?? "0000"}`,
+      name: "Test device",
+      manufacturer: null,
+      className: "System",
+      classDescription: "System devices",
+      classGuid: "{4d36e97d-e325-11ce-bfc1-08002be10318}",
+      category: "chipset",
+      hardwareIds: [],
+      compatibleIds: [],
+      state: state(),
+      driver: driver({ inbox: true, infName: "machine.inf" }),
+      location: null,
+      parent: null,
+      ...device,
+    },
+    status: "unknown",
+    bestCandidate: null,
+    bestCandidateInstallable: false,
+    changedSinceInstall: null,
+    links: [],
+    ...rest,
+  };
+}
+
+export function system(overrides: Partial<SystemInfo> = {}): SystemInfo {
+  return {
+    manufacturer: "Dell Inc.",
+    productName: "Latitude 5530",
+    productVersion: null,
+    sku: "0B0B",
+    family: "Latitude",
+    baseboardManufacturer: "Dell Inc.",
+    baseboardProduct: "0R6TKJ",
+    biosVersion: "1.24.0",
+    biosReleaseDate: "08/14/2024",
+    chassisType: 10,
+    formFactor: "portable",
+    oem: "dell",
+    os: {
+      productName: "Windows 11 Pro",
+      version: "10.0.26200",
+      build: 26200,
+      ubr: 7462,
+      displayVersion: "25H2",
+      nativeArch: "x64",
+      processArch: "x64",
+    },
+    policy: {
+      excludeWuDrivers: false,
+      wsusServer: null,
+      noInternetWu: false,
+      driversFromWsus: null,
+      searchOrderConfig: null,
+      deviceInstallRestricted: false,
+      allowAttestationSigned: false,
+    },
+    managed: false,
+    readOnly: false,
+    ...overrides,
+  };
+}

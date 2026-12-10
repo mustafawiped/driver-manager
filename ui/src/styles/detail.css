@@ -1,0 +1,323 @@
+/* Detail pane and the "This PC" overview: air, a single left-aligned column, sections as
+   datasheet tables. */
+
+.detail-scroll {
+  flex: 1;
+  min-height: 0;
+}
+
+.detail-content {
+  max-width: calc(var(--detail-max) + 2 * var(--detail-pad-x));
+  padding: 32px var(--detail-pad-x) 56px;
+  animation: fade-in var(--fade) var(--ease);
+}
+
+.detail-head {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  column-gap: var(--space-4);
+  align-items: start;
+}
+
+.detail-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-strip);
+  background: var(--sheet-2);
+  color: var(--ink-2);
+}
+
+.detail-title {
+  /* Centres the first line of a 26px title on the 40px icon square. */
+  padding-top: 5px;
+  font-size: var(--text-26);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-title);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.detail-title:focus-visible {
+  outline-offset: 4px;
+}
+
+.overview-title {
+  padding-top: 2px;
+  font-size: var(--text-32);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-title);
+  overflow-wrap: anywhere;
+}
+
+.detail-sub {
+  margin-top: 6px;
+  color: var(--ink-2);
+  font-size: var(--text-14);
+}
+
+.overview-sub {
+  margin-top: 6px;
+  color: var(--ink-2);
+  font-size: var(--text-16);
+}
+
+.overview-alt {
+  margin-top: 2px;
+  color: var(--ink-3);
+  font-size: var(--text-13);
+}
+
+.detail-flags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.detail-note {
+  color: var(--ink-3);
+  font-size: var(--text-13);
+}
+
+.overview-summary {
+  margin-top: var(--space-4);
+  color: var(--ink-2);
+  font-size: var(--text-14);
+}
+
+.callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: var(--space-6);
+  padding: 10px 14px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-strip);
+  background: var(--sheet-2);
+  color: var(--ink-2);
+  font-size: var(--text-13);
+}
+
+.callout svg {
+  margin-top: 1px;
+}
+
+.callout-body {
+  display: grid;
+  gap: 4px;
+}
+
+.callout-error {
+  color: var(--ink);
+}
+
+.callout-error > svg {
+  color: var(--problem);
+}
+
+.callout-detail {
+  color: var(--ink-3);
+  font-size: var(--text-12);
+  overflow-wrap: anywhere;
+}
+
+.callout .button {
+  justify-self: start;
+  margin-top: 6px;
+}
+
+/* Sections */
+
+.section {
+  margin-top: var(--space-10);
+}
+
+.section-title {
+  margin-bottom: 14px;
+  font-size: var(--text-16);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-title);
+}
+
+.subsection {
+  margin-top: 28px;
+}
+
+.subsection-title {
+  margin-bottom: 10px;
+  color: var(--ink);
+  font-size: var(--text-14);
+  font-weight: var(--weight-medium);
+}
+
+.subsection-count {
+  color: var(--ink-3);
+  font-weight: var(--weight-regular);
+}
+
+.empty-note {
+  color: var(--ink-3);
+  font-size: var(--text-14);
+}
+
+/* Key and value table: hairline rows, labels in a fixed column. */
+
+.kv {
+  display: grid;
+  grid-template-columns: minmax(120px, 200px) minmax(0, 1fr);
+  column-gap: var(--space-6);
+}
+
+.kv-row {
+  position: relative;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+  min-height: 38px;
+  padding: 8px 0;
+  border-top: 1px solid var(--rule);
+}
+
+.kv-row:last-child {
+  border-bottom: 1px solid var(--rule);
+}
+
+.kv-row > dt {
+  color: var(--ink-3);
+  font-size: var(--text-13);
+}
+
+.kv-row > dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-2);
+  min-width: 0;
+  color: var(--ink);
+  font-size: var(--text-14);
+  overflow-wrap: anywhere;
+}
+
+/* A copy button sits in the margin just right of the table, on the value's first line, so
+   the value keeps the whole column (the detail content has 40px of padding there). */
+.kv-row > dd > .copy {
+  position: absolute;
+  top: 5px;
+  right: -34px;
+}
+
+/* Long machine strings break at their own separators (MachineText) and, balanced, leave no
+   one- or two-character last line. */
+.kv-row .mono,
+.idlist .mono {
+  font-size: var(--text-13);
+  text-wrap: balance;
+}
+
+.kv-aside {
+  color: var(--ink-3);
+  font-size: var(--text-13);
+}
+
+.kv-none {
+  color: var(--ink-3);
+}
+
+.kv-stack {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.kv-list {
+  display: grid;
+  gap: 4px;
+}
+
+.kv-list li {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-2);
+}
+
+/* Hardware and compatible ID lists */
+
+.idlist {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-strip);
+}
+
+/* The ID, then the "matched" tag: beside it when both fit, otherwise on a line of its own
+   under it, so the ID is never wrapped just to make room for the tag. The copy button keeps
+   the right edge, out of the flow. */
+.idlist > li {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-3);
+  min-height: 38px;
+  padding: 5px 42px 5px 12px;
+}
+
+.idlist > li + li {
+  border-top: 1px solid var(--rule);
+}
+
+/* One line of it is as tall as the copy button (28px), which lines the button up with the
+   ID's first line whether or not the tag wraps. */
+.idlist-value {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding-block: 4.5px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.idlist > li > .copy {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+}
+
+/* Even margins keep it centred beside the ID and give it room under the ID when it wraps. */
+.idlist .tag {
+  margin-block: 3px;
+}
+
+/* Overview */
+
+.overview-loading {
+  display: grid;
+  gap: 12px;
+}
+
+.detail-conditions {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+/* Baseline-aligned, so the label sits on the row's baseline next to its key; the shield is
+   centred on the text and plays no part in the baseline. */
+.signature {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.signature svg {
+  align-self: center;
+  color: var(--tone);
+}
+
+/* A value with a copy button takes the whole column and wraps inside it. */
+.kv-grow {
+  flex: 1 1 0;
+  min-width: 0;
+}

@@ -1,0 +1,87 @@
+# Cargo.toml (workspace root)
+[workspace]
+resolver = "3"
+# Phase 2 members. Phase 3 adds "crates/dm-net" and "crates/dm-sources";
+# Phase 4 adds "crates/dm-helper".
+members = [
+    "crates/dm-core",
+    "crates/dm-windows",
+    "crates/dm-pipeline",
+    "src-tauri",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+publish = false
+
+[workspace.dependencies]
+dm-core = { path = "crates/dm-core" }
+dm-windows = { path = "crates/dm-windows" }
+dm-pipeline = { path = "crates/dm-pipeline" }
+
+tauri = "2.13"
+tauri-build = "2.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "io-util"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+dirs = "7"
+thiserror = "2"
+async-trait = "0.1"
+ts-rs = "12"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+tracing-appender = "0.2"
+time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
+
+# Planned for later phases (ARCHITECTURE.md). Each entry moves up into the list above
+# in the phase that first uses it; Cargo warns about declared but unused workspace
+# dependencies.
+# Phase 3: dm-net = { path = "crates/dm-net" }
+# Phase 3: dm-sources = { path = "crates/dm-sources" }
+# Phase 3: reqwest = { version = "0.13", default-features = false, features = ["native-tls", "charset", "json", "stream", "system-proxy"] }
+# Phase 3: futures-util = "0.3"
+# Phase 3: url = "2"
+# Phase 3: roxmltree = "0.21"
+# Phase 3: scraper = "0.29"        # dm-sources::fragile only
+# Phase 4: sha2 = "0.11"
+# Phase 4: hex = "0.4"
+# Phase 4: uuid = { version = "1", features = ["v4"] }
+# Phase 4: cab = "0.6"
+# Phase 4: embed-resource = "3"
+
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Devices_Properties",
+    "Win32_Security",
+    "Win32_Security_Authorization",          # inferred from module paths
+    "Win32_Security_Cryptography",
+    "Win32_Security_Cryptography_Catalog",
+    "Win32_Security_Cryptography_Sip",
+    "Win32_Security_WinTrust",
+    "Win32_Storage_FileSystem",              # inferred
+    "Win32_System_Com",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_IO",                       # inferred
+    "Win32_System_JobObjects",               # inferred
+    "Win32_System_LibraryLoader",            # inferred
+    "Win32_System_Ole",
+    "Win32_System_Pipes",                    # inferred
+    "Win32_System_Registry",
+    "Win32_System_Restore",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_System_UpdateAgent",
+    "Win32_System_Variant",
+    "Win32_System_Wmi",
+    "Win32_UI_Controls",                     # inferred (TaskDialogIndirect, D21)
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",          # inferred (TASKDIALOGCONFIG, D21)
+] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"

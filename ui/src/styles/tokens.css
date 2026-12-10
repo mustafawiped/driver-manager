@@ -1,0 +1,127 @@
+/* Design tokens. Both schemes follow the OS (prefers-color-scheme); motion honours
+   prefers-reduced-motion. Colour is a signal: neutrals everywhere, hue only for status. */
+
+:root {
+  color-scheme: light dark;
+
+  /* Surfaces and ink */
+  --paper: #f3f5f8;
+  --sheet: #ffffff;
+  --sheet-2: #f7f8fa;
+  --ink: #141821;
+  --ink-2: #4e5766;
+  /* Brief value #6a7383 measured 4.38:1 on --paper and 4.18:1 on --problem-bg. This value
+     keeps at least 4.7:1 on every fill it sits on, the decoder's tinted cells included
+     (DESIGN.md lists the pairs). */
+  --ink-3: #626b7b;
+  --rule: #dce1e8;
+  --rule-strong: #c5ccd6;
+  --hover: rgb(20 24 33 / 0.045);
+  --press: rgb(20 24 33 / 0.08);
+  --skeleton: #e9edf2;
+
+  /* Selection is ink inversion, not a hue */
+  --select-bg: #141821;
+  --select-ink: #ffffff;
+  --select-ink-2: color-mix(in srgb, var(--select-ink) 72%, var(--select-bg));
+  --focus: #141821;
+
+  /* Status */
+  --ok: #18794e;
+  --ok-bg: #e6f4ec;
+  --update: #2346c8;
+  --update-bg: #e8edfd;
+  --missing: #a35200;
+  --missing-bg: #fdf0e1;
+  --problem: #b42318;
+  --problem-bg: #fdecea;
+  --neutral: #5d6675;
+  --neutral-bg: #eef1f5;
+
+  /* Type */
+  --font-ui: "Atkinson Hyperlegible Next Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Atkinson Hyperlegible Mono Variable", "Cascadia Mono", Consolas, monospace;
+  --text-12: 0.75rem;
+  --text-13: 0.8125rem;
+  --text-14: 0.875rem;
+  --text-16: 1rem;
+  --text-20: 1.25rem;
+  --text-26: 1.625rem;
+  --text-32: 2rem;
+  --weight-regular: 400;
+  --weight-medium: 550;
+  --weight-bold: 700;
+  --leading-body: 1.45;
+  --leading-title: 1.15;
+
+  /* Shape: radii by hierarchy */
+  --radius-pane: 10px;
+  --radius-strip: 8px;
+  --radius-control: 6px;
+  --radius-pill: 999px;
+
+  /* Space (4px grid) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* Layout */
+  --gutter: 12px;
+  --header-height: 52px;
+  --list-width: clamp(360px, 32vw, 440px);
+  --row-height: 44px;
+  --group-height: 32px;
+  --detail-pad-x: 40px;
+  --detail-max: 760px;
+
+  /* Motion: only in answer to an action */
+  --fade: 120ms;
+  --collapse: 160ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #0e1116;
+    --sheet: #151920;
+    --sheet-2: #1a1f27;
+    --ink: #e9edf3;
+    --ink-2: #a9b2c1;
+    /* Brief value #8790a0 measured 4.36:1 on --ok-bg and 4.33:1 on --problem-bg (decoder
+       cells); this one keeps at least 5.0:1 on every fill. */
+    --ink-3: #949dad;
+    --rule: #252b35;
+    --rule-strong: #333b47;
+    --hover: rgb(233 237 243 / 0.05);
+    --press: rgb(233 237 243 / 0.09);
+    --skeleton: #262d38;
+
+    --select-bg: #e9edf3;
+    --select-ink: #0e1116;
+    --focus: #e9edf3;
+
+    --ok: #4cc38a;
+    --ok-bg: rgb(76 195 138 / 0.13);
+    --update: #8ea6ff;
+    --update-bg: rgb(142 166 255 / 0.14);
+    --missing: #f0a44b;
+    --missing-bg: rgb(240 164 75 / 0.14);
+    --problem: #ff8a80;
+    --problem-bg: rgb(255 138 128 / 0.14);
+    --neutral: #98a2b3;
+    --neutral-bg: rgb(152 162 179 / 0.12);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --fade: 0ms;
+    --collapse: 0ms;
+  }
+}

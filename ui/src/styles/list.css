@@ -1,0 +1,319 @@
+/* Device list pane: toolbar, sticky group headers and two-line rows.
+
+   Horizontal grid, measured from the pane's inner edge:
+   12px  category icon (group) / condition icon (row)
+   36px  group heading and device name
+   The count and chevron (group) and the badge (row) end 12px from the right edge.
+   Phase 3: when some row can be selected for installation, the list gets `has-selectable`,
+   a checkbox column opens at 12px and everything after it moves right by 24px. */
+
+/* A flex column rather than a grid: a grid track cannot shrink below zero, so only here can
+   the empty summary's negative margin take back the gap above it. */
+.list-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+}
+
+.summary {
+  min-height: calc(var(--text-13) * var(--leading-body));
+  color: var(--ink-2);
+  font-size: var(--text-13);
+  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
+}
+
+/* The two list switches share a line when the pane is wide enough, else they stack. */
+.list-switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+
+/* The live region stays in the document when there is nothing to show (error), or only
+   something to announce (empty inventory, which the body shows), but takes no room: the
+   negative margin cancels the toolbar's gap above it. */
+.summary:empty,
+.summary.is-quiet {
+  min-height: 0;
+  margin-top: -10px;
+}
+
+.summary-lead {
+  color: var(--ink);
+  font-weight: var(--weight-medium);
+}
+
+/* What the app has not done yet: its own line, after the findings (here and in the overview). */
+.summary-note {
+  display: block;
+}
+
+/* A finding that lists its devices when clicked. */
+.summary-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: var(--ink);
+  font-size: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--rule-strong);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.summary-link:hover {
+  text-decoration-color: currentColor;
+}
+
+.list-scroll {
+  flex: 1;
+  min-height: 0;
+  padding-bottom: var(--space-2);
+}
+
+/* Group */
+
+.group + .group {
+  margin-top: -1px;
+}
+
+/* Stuck headers sit over the rows that scroll under them. The sheet underneath keeps them
+   opaque when the hover fill is a translucent wash (dark scheme). */
+.group-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--sheet);
+  font-size: var(--text-13);
+}
+
+.group-toggle {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto 16px;
+  align-items: center;
+  column-gap: var(--space-2);
+  width: 100%;
+  height: var(--group-height);
+  padding: 0 12px;
+  border: 0;
+  border-block: 1px solid var(--rule);
+  background: var(--sheet-2);
+  color: var(--ink);
+  font-weight: var(--weight-medium);
+  text-align: left;
+}
+
+.group-toggle:hover {
+  background: var(--neutral-bg);
+}
+
+.group-toggle:focus-visible {
+  outline-offset: -2px;
+}
+
+.has-selectable .group-toggle {
+  padding-left: 36px;
+}
+
+.group-chevron {
+  color: var(--ink-3);
+  transition: transform var(--collapse) var(--ease);
+}
+
+.group-toggle[aria-expanded="false"] .group-chevron {
+  transform: rotate(-90deg);
+}
+
+.group-icon {
+  color: var(--ink-2);
+}
+
+.group-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-count {
+  color: var(--ink-3);
+  font-size: var(--text-12);
+  font-weight: var(--weight-regular);
+}
+
+/* Collapse animates the row track from its height to zero. */
+.group-body {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--collapse) var(--ease);
+}
+
+.group-body.is-collapsed {
+  grid-template-rows: 0fr;
+}
+
+.group-rows {
+  min-height: 0;
+  overflow: hidden;
+  padding: 2px 0;
+}
+
+.group-body.is-collapsed .group-rows {
+  padding: 0;
+}
+
+/* Row */
+
+.row-item {
+  position: relative;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-2);
+  width: calc(100% - 12px);
+  min-height: var(--row-height);
+  margin: 0 6px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  scroll-margin-top: calc(var(--group-height) + 4px);
+  scroll-margin-bottom: 4px;
+}
+
+.has-selectable .row {
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+}
+
+.row:hover {
+  background: var(--hover);
+}
+
+/* Rows sit inside a clipped track, so the ring is drawn inside the row. */
+.row:focus-visible {
+  outline-offset: -2px;
+}
+
+.row-gutter {
+  display: flex;
+  justify-content: flex-end;
+  color: var(--tone, var(--ink-3));
+}
+
+.row-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* The name truncates its head; a short parenthesised suffix such as "(COM3)" stays whole,
+   so names that differ only there stay apart at the minimum width. */
+.row-name {
+  display: flex;
+  gap: 0.25em;
+  min-width: 0;
+  font-size: var(--text-14);
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.row-name-head {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row-name-tail {
+  flex: none;
+}
+
+.row-meta {
+  display: flex;
+  gap: var(--space-2);
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: var(--text-12);
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.row-meta > * {
+  flex: none;
+}
+
+/* Provider and version: the provider gives way first, the version always stays whole. */
+.row-driver {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 0.4em;
+  min-width: 0;
+}
+
+.row-provider {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row-version {
+  flex: none;
+}
+
+.row-condition {
+  color: var(--tone);
+  font-weight: var(--weight-medium);
+}
+
+.row-check {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  z-index: 1;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0;
+  accent-color: var(--ink);
+}
+
+/* Disconnected: present in the registry, not on the bus. Dimmed, not hidden. */
+.row-item.is-disconnected .row-name {
+  color: var(--ink-3);
+}
+
+/* Selection is ink inversion. Badges and markers drop their hue for a monochrome outline. */
+.row[aria-current="true"] {
+  background: var(--select-bg);
+  color: var(--select-ink);
+}
+
+.row[aria-current="true"]:focus-visible {
+  outline-color: var(--select-ink);
+  outline-offset: -4px;
+}
+
+.row[aria-current="true"] .row-name {
+  color: var(--select-ink);
+}
+
+.row[aria-current="true"] .row-meta,
+.row[aria-current="true"] .row-condition,
+.row[aria-current="true"] .row-gutter {
+  color: var(--select-ink-2);
+}
+
+.row[aria-current="true"] .badge {
+  border-color: var(--select-ink-2);
+  background: transparent;
+  color: var(--select-ink);
+}

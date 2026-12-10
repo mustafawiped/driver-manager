@@ -1,0 +1,34 @@
+[package]
+name = "driver-manager"
+description = "Driver Manager: finds and installs signed driver updates for Windows"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "driver_manager_lib"
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+dm-core.workspace = true
+dm-pipeline.workspace = true
+tauri.workspace = true
+serde_json.workspace = true
+time.workspace = true
+tracing.workspace = true
+tracing-appender.workspace = true
+tracing-subscriber.workspace = true
+# The known-folder lookup Tauri itself uses for `local_data_dir`, so logging can start
+# before the app is built.
+dirs.workspace = true
+
+# The composition root picks the platform implementation of the `dm-core` traits.
+[target.'cfg(windows)'.dependencies]
+dm-windows.workspace = true
+
+# For `examples/dump_snapshot.rs`, a development tool.
+[dev-dependencies]
+tokio.workspace = true
