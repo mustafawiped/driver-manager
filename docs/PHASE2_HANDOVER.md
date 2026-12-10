@@ -1,7 +1,7 @@
 # Phase 2 handover: hardware detection
 
-Date: 2026-12-10. Status: built, reviewed, fixed and re-checked. Waiting for your review
-before Phase 3 (search) starts.
+Date: 2026-12-10. Status: accepted by the user on 2026-12-10, with the four design changes,
+D22-D44 as recommended, and a git repository (first commit 0d4f9a9).
 
 ## What Phase 2 does
 

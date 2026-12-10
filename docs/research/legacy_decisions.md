@@ -1,7 +1,10 @@
-# legacy_decisions: Proposed decisions D22-D44 for older hardware — checked 2026-12-10
+# legacy_decisions: Proposed decisions D22-D44 for older hardware — approved 2026-12-10
 
-Status: proposed. None of these decisions is approved. Phase 3 does not start
-until the user approves them or chooses other options.
+Status: approved. On 2026-12-10 the user accepted every recommendation in this
+file, including the answers recommended in "Questions for the user" and the
+changes to D1-D21 listed in "How these relate to D1-D21". Where a
+recommendation depends on a later test (D32 lab test, D25 licence review), that
+condition stays.
 
 Inputs: the critic's synthesis (synthesis.json, decisions D22-D44), corrected
 by the fact-check of 2026-12-10 (verification.json and
@@ -162,7 +165,7 @@ it. D31 must keep it: a raw-mode device with no driver
 stays `NoDriverNeeded` and is not searched, unless it later gets a problem
 code.
 
-## D22. Catalog search across Windows generations [proposed]
+## D22. Catalog search across Windows generations [approved]
 
 Question: How should the app search the Catalog so that it reaches Windows
 7/8.1-era packages for old devices without offering wrong-OEM or wrong-device
@@ -253,7 +256,7 @@ Evidence: MSL 10.2, 10.3 and S6; Synthesis I-1, I-2, I-3, C-5, C-21; BEN
 (unverifiable), verify_1 V-21 (unverifiable), verify_4 V-5 (unverifiable),
 verify_2 V-15 (confirmed).
 
-## D23. Packages built for older Windows (7, 8, 8.1, Vista) [proposed]
+## D23. Packages built for older Windows (7, 8, 8.1, Vista) [approved]
 
 Question: May the app offer a Microsoft-signed package that was built for
 Windows 7, 8 or 8.1 when no Windows 10/11 package exists for the device? If
@@ -314,7 +317,7 @@ Fact-check: verify_3 V-7 (unverifiable), verify_5 V-1 (unverifiable),
 verify_1 V-2 (unverifiable), verify_2 new findings (two Learn pages disagree
 on whether Windows 7-era WDDM 1.1 drivers survive an upgrade).
 
-## D24. Official sources already on the PC (Driver Store, Windows.old, user folders) [proposed]
+## D24. Official sources already on the PC (Driver Store, Windows.old, user folders) [approved]
 
 Question: Should the app look for drivers that are already on the PC (the
 Driver Store, Windows.old after an upgrade, folders the user kept), and how
@@ -382,7 +385,7 @@ V-30 corrected (standard-user access still unverified).
 Evidence: MI 4.1 (Driver Store cost); OEM LOCAL-L2, LOCAL-L3; OSS V9
 (time-of-check/time-of-use). Fact-check: verify_2 V-30 (corrected).
 
-## D25. Offline device naming [proposed]
+## D25. Offline device naming [approved]
 
 Question: How should the app name devices that Windows shows as "Unknown
 device", without sending their IDs to anyone?
@@ -434,7 +437,7 @@ Evidence: MI 3 (pci.ids and usb.ids [verified]; pnp.ids licence
 "do not use"). The licence and version facts were not re-checked in the
 fact-check: none of V-1 to V-40 covers D25.
 
-## D26. Applicability and package pre-screens [proposed]
+## D26. Applicability and package pre-screens [approved]
 
 Question: Which checks must a package pass before the oracle ranks it, so that
 the app never installs a package that cannot work on x64 Windows 10/11 or that
@@ -521,7 +524,7 @@ N-5 to N-8 and N-11 (co-installers, AddSoftware Type 1, finish-install
 actions), verify_2 new findings (InfVerif 2010 and 1261; ndis.sys and
 videoprt.sys exports).
 
-## D27. Vulnerable-driver screen (Microsoft block rules plus LOLDrivers) [proposed]
+## D27. Vulnerable-driver screen (Microsoft block rules plus LOLDrivers) [approved]
 
 Question: How should the app refuse packages that contain known vulnerable
 drivers, which old signed drivers often are?
@@ -623,7 +626,7 @@ verify_3 V-6 (corrected), verify_3 V-14 (corrected), verify_3 V-27
 (unverifiable), verify_1 V-18 (corrected), verify_4 V-17 (corrected),
 verify_6 V-38 (confirmed).
 
-## D28. Memory integrity (HVCI) screen [proposed]
+## D28. Memory integrity (HVCI) screen [approved]
 
 Question: How should the app treat a package whose kernel binaries are
 incompatible with memory integrity (HVCI)?
@@ -699,7 +702,7 @@ verify_3 V-8 (unverifiable), verify_4 V-9 (corrected), verify_4 new findings
 (outdated OEM page, PxHlpa64.sys, boot-crash safeguard), verify_3 new
 findings (hvciscan; running-state sources; pages disagree on auto-enable).
 
-## D29. Report risks of drivers already installed [proposed]
+## D29. Report risks of drivers already installed [approved]
 
 Question: Should the app tell users when a driver already installed is
 vulnerable, may stop loading under Windows' 2026 driver policy, or may block
@@ -762,7 +765,7 @@ verify_1 V-16 (corrected), verify_4 V-17 (corrected), verify_5 new findings
 (policy GUIDs; evaluation length disagreement; custom kernel signers is the
 only supported organization override).
 
-## D30. Explaining why no driver exists (NoDriverReason) [proposed]
+## D30. Explaining why no driver exists (NoDriverReason) [approved]
 
 Question: When the app finds no driver it may offer, what should it tell the
 user?
@@ -808,7 +811,7 @@ V-40 and V-35 not checked (low priority).
 Evidence: MI 6 (taxonomy); Synthesis I-19. Fact-check: no V-claim covers the
 taxonomy itself.
 
-## D31. Inbox and class drivers as first-class answers [proposed]
+## D31. Inbox and class drivers as first-class answers [approved]
 
 Question: Should the app treat a working Windows inbox or class driver as a
 complete answer for more devices than keyboards and mice?
@@ -854,7 +857,7 @@ V-40.
 Evidence: CMP XC-13 (24 of 41 devices); MI 2.1. Fact-check: verify_4 new
 findings (KB5074109 inbox modem driver removal, verified).
 
-## D32. Trust in Windows 7/8-era WHQL catalogs (expired roots, SHA-1, revocation) [proposed]
+## D32. Trust in Windows 7/8-era WHQL catalogs (expired roots, SHA-1, revocation) [approved]
 
 Question: Should the app trust WHQL catalogs signed under Microsoft roots that
 have since expired, and what happens when their revocation status cannot be
@@ -927,7 +930,7 @@ Fact-check: verify_5 V-1 (unverifiable), verify_1 V-2 (unverifiable),
 verify_1 new findings (SHA-1 contradicted; CRL headers; CertGetCertificateChain
 semantics), verify_5 new findings (pin roots, not intermediates).
 
-## D33. D8 review: keep the signature policy (no change justified now) [proposed]
+## D33. D8 review: keep the signature policy (no change justified now) [approved]
 
 Question: To reach more old devices, should the app relax D8 and accept
 vendor-only (cross-signed) or attestation-signed packages?
@@ -985,7 +988,7 @@ Evidence: CMP (41-ID set); CC 6; Synthesis I-7, I-9, gap G-7. Fact-check:
 verify_6 V-33 (corrected; the D33 wording is correct), verify_5 V-10
 (corrected), verify_5 new findings (attestation "for testing purposes only").
 
-## D34. Windows Update optional drivers and expiry [proposed]
+## D34. Windows Update optional drivers and expiry [approved]
 
 Question: Should the WUA search include optional drivers, and how should the
 app treat drivers that Windows Update stops offering?
@@ -1042,7 +1045,7 @@ Evidence: MSL 4, W5; CC DI-5. Fact-check: verify_4 V-4 (unverifiable),
 verify_4 V-5 (unverifiable), verify_1 V-22 (unverifiable), verify_4 new
 findings (Limit Public Disclosure; ineligible Windows 11 hardware).
 
-## D35. OEM sources for old models (Lenovo, Dell, HP; others link-out) [proposed]
+## D35. OEM sources for old models (Lenovo, Dell, HP; others link-out) [approved]
 
 Question: How should the Phase 5 OEM adapters reach drivers for 2007-2015
 business models without weakening the trust rules?
@@ -1130,7 +1133,7 @@ C-6 to C-8. Fact-check: verify_5 V-23 (corrected), verify_6 V-24
 (unverifiable), verify_5 V-25 (unverifiable), verify_5 V-26 (unverifiable),
 verify_6 new findings N-9 and N-10.
 
-## D36. Chip-vendor legacy rules and plain-HTTP official links [proposed]
+## D36. Chip-vendor legacy rules and plain-HTTP official links [approved]
 
 Question: How should the app handle legacy NVIDIA GPUs and official vendor
 links that are published as `http://`?
@@ -1183,7 +1186,7 @@ not checked.
 Evidence: CMP CORR-1, B-2; Synthesis C-28. Fact-check: verify_1 V-28
 (corrected), verify_1 new findings (NVIDIA redirects, verified).
 
-## D37. Scan performance (streaming, budgets, priorities, caching) [proposed]
+## D37. Scan performance (streaming, budgets, priorities, caching) [approved]
 
 Question: How should a search over many old devices stay fast and polite to
 vendor hosts, given that one Catalog search plus one details page costs about
@@ -1233,7 +1236,7 @@ Evidence: BEN 8.3, 8.4, 8.6, 8.7; MI 4.1; Synthesis C-11. Fact-check:
 verify_1 V-21 and V-22 (unverifiable), verify_2 V-30 (corrected), verify_2
 V-31 (unverifiable).
 
-## D38. Offline transfer for PCs without a network driver [proposed]
+## D38. Offline transfer for PCs without a network driver [approved]
 
 Question: Should the app help a PC whose network adapter has no driver, by
 letting the user fetch packages on another PC?
@@ -1278,7 +1281,7 @@ Evidence: CC DI-1; Synthesis section 5 D38. Fact-check: verify_1 V-2
 (unverifiable), verify_1 new findings (CRL and `WTD_CACHE_ONLY_URL_RETRIEVAL`
 semantics).
 
-## D39. Signed data bundle and metadata freshness [proposed]
+## D39. Signed data bundle and metadata freshness [approved]
 
 Question: Where should the app keep the data that legacy support needs (ID
 databases, blocklists, EOL facts, signer pins, root pins), and how does it warn
@@ -1328,7 +1331,7 @@ corrected, V-18 corrected.
 Evidence: LIT (The Update Framework ideas); Synthesis section 5 D39.
 Fact-check: verify_3 V-6 (corrected), verify_1 V-18 (corrected).
 
-## D40. Honest UX and minimal attack surface [proposed]
+## D40. Honest UX and minimal attack surface [approved]
 
 Question: Which user-interface and attack-surface rules should the app add so
 that it does not repeat the faults of other driver updaters?
@@ -1361,7 +1364,7 @@ Depends on: D43 (M7). Lab tests: none of V-1 to V-40.
 Evidence: LIT and OSS (updater CVE classes); CC (claims and PUA
 classifications); Synthesis I-16. Fact-check: no V-claim covers D40.
 
-## D41. Printers and scanners [proposed]
+## D41. Printers and scanners [approved]
 
 Question: Should printers and scanners follow their own rules, given
 Microsoft's end of servicing for third-party printer drivers?
@@ -1415,7 +1418,7 @@ not checked.
 Evidence: MSL 7; CMP (LiDE 100). Fact-check: verify_5 V-29 (corrected),
 verify_5 new findings (Windows Ready Print CSP and ADMX).
 
-## D42. Health check after install (problem codes plus CodeIntegrity evidence) [proposed]
+## D42. Health check after install (problem codes plus CodeIntegrity evidence) [approved]
 
 Question: How should the app confirm, after an install, that the new driver
 actually loaded and was not blocked by Windows?
@@ -1460,7 +1463,7 @@ Evidence: MI 5.7; LIT B5-B6; Synthesis C-15. Fact-check: verify_1 V-16
 (corrected), verify_1 new findings (channel ACL and log size, observed on one
 PC).
 
-## D43. Benchmark harness and targets [proposed]
+## D43. Benchmark harness and targets [approved]
 
 Question: How will the project measure legacy coverage and safety, and
 compare the app with Windows alone and with other tools?
@@ -1523,7 +1526,7 @@ Evidence: BEN 2.2, 8.3-8.7; critic_synthesis.md section 6. Fact-check:
 verify_1 V-21 (unverifiable), verify_2 V-15 (confirmed), verify_2 new
 findings (pnputil switch versions).
 
-## D44. Host-OS scope and test matrix [proposed]
+## D44. Host-OS scope and test matrix [approved]
 
 Question: Which Windows versions must the app treat as first-class, given
 that old PCs run Windows 10 and old peripherals run in new Windows 11 PCs?

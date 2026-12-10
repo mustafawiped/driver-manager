@@ -11,8 +11,9 @@ Phase 1 deliverable, for review. Companion documents:
 
 > **Status (2026-12-10): Phase 2 built.** Hardware detection is implemented,
 > compiled and tested (README.md). The decisions D1-D21 in section 1 were
-> accepted as recommended on 2026-12-08. Phases 3-5 are design only; the
-> proposed decisions D22-D44 (research/legacy_decisions.md) await approval.
+> accepted as recommended on 2026-12-08. On 2026-12-10 the user accepted Phase 2,
+> its four design changes, and the decisions D22-D44 (research/legacy_decisions.md)
+> as recommended. Phase 3 is in progress.
 
 Evidence tags used throughout:
 
