@@ -6,6 +6,7 @@ mod assistant;
 mod commands;
 mod logging;
 mod state;
+mod update;
 
 use std::{path::PathBuf, sync::Arc};
 
@@ -157,8 +158,12 @@ pub fn run() {
     );
 
     let built = tauri::Builder::default()
+        // Its JavaScript API is not granted: the app calls `check_update` and
+        // `install_update` (update.rs).
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             app.manage(app_state()?);
+            app.manage(update::PendingUpdate::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -182,6 +187,8 @@ pub fn run() {
             commands::get_allowlist,
             commands::open_link,
             commands::open_logs_folder,
+            update::check_update,
+            update::install_update,
             assistant::get_assistant_status,
             assistant::set_assistant_key,
             assistant::clear_assistant_key,

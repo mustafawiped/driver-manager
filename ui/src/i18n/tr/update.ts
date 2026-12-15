@@ -1,0 +1,21 @@
+// Updates of the app itself, from the GitHub release.
+export const update = {
+  section: "Uygulama güncellemeleri",
+  lead: "Driver Manager yeni sürümleri GitHub'daki sürüm sayfasından alır. Güncellemenin imzası kurulmadan önce denetlenir.",
+  version: "Sürüm",
+  autoSwitch: "Güncellemeleri otomatik denetle ve kur",
+  autoNote: "Açılışta yeni sürüme bakar; varsa, tarama, arama ya da kurulum bitince kurar.",
+  check: "Güncellemeleri denetle",
+  checking: "Denetleniyor…",
+  upToDate: "En yeni sürümü kullanıyorsunuz.",
+  available: (version: string) => `Driver Manager ${version} çıktı.`,
+  installNow: "Şimdi güncelle",
+  waiting: "İş bitince kurulacak.",
+  downloading: (version: string) => `Driver Manager ${version} indiriliyor`,
+  installing: "Güncelleme kuruluyor. Uygulama kapanıp yeniden açılacak.",
+  failed: (message: string) => `Güncelleme başarısız: ${message}`,
+  retry: "Yeniden dene",
+  stripLabel: "Uygulama güncellemesi",
+  progressLabel: "Güncelleme indirme ilerlemesi",
+  close: "Güncelleme bildirimini kapat",
+} as const;

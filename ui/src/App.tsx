@@ -61,6 +61,8 @@ import { Devices, type DevicesHandle } from "./views/Devices";
 import { History, type HistoryTab } from "./views/History";
 import { Progress } from "./views/Progress";
 import { SettingsView } from "./views/Settings";
+import { UpdateStrip } from "./components/UpdateStrip";
+import { NO_UPDATE, autoInstallReady, updateShownInStrip, withUpdateEvent, type AppUpdate } from "./lib/appUpdate";
 import { SystemOverview } from "./views/SystemOverview";
 
 interface Selection {
@@ -145,6 +147,10 @@ export function App() {
   const [detailVersion, setDetailVersion] = useState(0);
 
   const [settings, setSettings] = useState<Remote<Settings>>({ state: "loading" });
+  // The app's own update (check_update, install_update).
+  const [appUpdate, setAppUpdate] = useState<AppUpdate>(NO_UPDATE);
+  const [updateDismissed, setUpdateDismissed] = useState(false);
+  const autoChecked = useRef(false);
   const [sources, setSources] = useState<Remote<SourceInfo[]>>({ state: "loading" });
   const [allowlist, setAllowlist] = useState<Remote<AllowedHost[]>>({ state: "loading" });
   const [saving, setSaving] = useState(false);
@@ -386,6 +392,33 @@ export function App() {
     },
     [announce],
   );
+
+  const checkUpdate = useCallback(() => {
+    setAppUpdate({ phase: "checking" });
+    setUpdateDismissed(false);
+    api.checkUpdate().then(
+      (info) => setAppUpdate(info === null ? { phase: "upToDate" } : { phase: "available", info }),
+      (error: unknown) => setAppUpdate({ phase: "failed", error: toAppError(error), info: null }),
+    );
+  }, []);
+  const installUpdate = useCallback(() => {
+    setAppUpdate((current) => {
+      const info = current.phase === "available" || current.phase === "failed" ? current.info : null;
+      if (info === null) return current;
+      api.installUpdate((event) => setAppUpdate((s) => withUpdateEvent(s, event))).catch((error: unknown) =>
+        setAppUpdate({ phase: "failed", error: toAppError(error), info }),
+      );
+      return { phase: "available", info };
+    });
+    setUpdateDismissed(false);
+  }, []);
+  // Automatic updates: one check when the app opens, with the setting on.
+  const autoUpdate = settings.state === "ready" && settings.value.autoUpdate;
+  useEffect(() => {
+    if (!autoUpdate || autoChecked.current) return;
+    autoChecked.current = true;
+    checkUpdate();
+  }, [autoUpdate, checkUpdate]);
 
   /** "Stop": the sources stop and keep what they found; the summary still arrives. */
   const stopSearch = useCallback(() => {
@@ -688,6 +721,11 @@ export function App() {
   if (jobRunning) installBlocked = JOB_RUNS;
   else if (searching) installBlocked = tr.common.searchRuns;
   else if (scanning) installBlocked = tr.common.scanRuns;
+  // A found update installs on its own once no scan, search or job runs.
+  const autoInstall = autoInstallReady(appUpdate, autoUpdate, installBlocked !== null);
+  useEffect(() => {
+    if (autoInstall) installUpdate();
+  }, [autoInstall, installUpdate]);
   const historyBlocked = system?.readOnly
     ? tr.app.readOnlyChanges
     : jobRunning
@@ -846,6 +884,10 @@ export function App() {
         onAssistantStatus={(value) => setAssistantStatus({ state: "ready", value })}
         onRetryAssistantStatus={() => setAssistantAttempt((n) => n + 1)}
         focusAssistant={settingsAtAssistant}
+        appUpdate={appUpdate}
+        updateBlocked={installBlocked}
+        onCheckUpdate={checkUpdate}
+        onInstallUpdate={installUpdate}
       />
     );
   } else if (page === "assistant") {
@@ -980,6 +1022,15 @@ export function App() {
           )}
           {job === null || page === "job" ? null : (
             <JobStrip job={job} onShow={() => setPage("job")} onDismiss={() => dispatchJob({ type: "dismiss" })} />
+          )}
+          {updateDismissed || !updateShownInStrip(appUpdate) ? null : (
+            <UpdateStrip
+              update={appUpdate}
+              blocked={installBlocked}
+              auto={autoUpdate}
+              onInstall={installUpdate}
+              onDismiss={() => setUpdateDismissed(true)}
+            />
           )}
           {run === null || search.dismissed ? null : (
             <SearchStrip

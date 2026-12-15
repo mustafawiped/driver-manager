@@ -1,0 +1,21 @@
+// Updates of the app itself, from the GitHub release.
+export const update = {
+  section: "App updates",
+  lead: "Driver Manager gets new versions from its GitHub releases page. An update's signature is checked before it is installed.",
+  version: "Version",
+  autoSwitch: "Check for updates and install them automatically",
+  autoNote: "Looks for a new version when the app opens; if there is one, installs it once no scan, search or installation runs.",
+  check: "Check for updates",
+  checking: "Checking…",
+  upToDate: "You are using the newest version.",
+  available: (version: string) => `Driver Manager ${version} is out.`,
+  installNow: "Update now",
+  waiting: "It installs when the running work ends.",
+  downloading: (version: string) => `Downloading Driver Manager ${version}`,
+  installing: "Installing the update. The app closes and opens again.",
+  failed: (message: string) => `The update failed: ${message}`,
+  retry: "Try again",
+  stripLabel: "App update",
+  progressLabel: "Update download progress",
+  close: "Close the update notice",
+} as const;

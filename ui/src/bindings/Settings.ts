@@ -37,4 +37,9 @@ assistant: AssistantSettings,
  * The language of the app: `None` follows Windows (Turkish when its display language is
  * Turkish, English otherwise). Missing in settings written before it existed.
  */
-language: Language | null, };
+language: Language | null, 
+/**
+ * The app looks for a newer release on GitHub when it starts and installs it once
+ * nothing runs. On by default; missing in settings written before it existed.
+ */
+autoUpdate: boolean, };

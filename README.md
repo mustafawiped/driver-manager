@@ -14,6 +14,8 @@ the previous driver and a rollback.
   results and logs and can suggest a plan for you to review.
 - Turkish or English interface; follows Windows' display language unless you pick one in
   Settings.
+- Updates itself from GitHub releases (signed with the updater key; can be turned off in
+  Settings).
 
 > **Not verified on real hardware:** installing, rolling back and the helper's UAC flow.
 > Try installs in a disposable VM, not on a PC you rely on. Builds are unsigned.

@@ -29,6 +29,9 @@ dm-assistant = { path = "crates/dm-assistant" }
 
 tauri = "2.13"
 tauri-build = "2.8"
+# In-app updates from the GitHub release (signed with the updater key). native-tls like
+# dm-net: no rustls. No "zip": the Windows MSI is signed and served as it is.
+tauri-plugin-updater = { version = "2", default-features = false, features = ["native-tls"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "io-util"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

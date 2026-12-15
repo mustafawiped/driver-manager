@@ -75,15 +75,27 @@ jobs:
       - name: Tauri CLI
         run: cargo install tauri-cli --version "^2.13" --locked
 
-      # Unsigned unless the signing secrets exist (D11); see scripts/sign.ps1.
+      # Unsigned unless the signing secrets exist (D11); see scripts/sign.ps1. With the
+      # updater key (a secret of this repository, absent in pull requests from forks) the
+      # build also writes the MSI's updater signature, `.msi.sig`, which latest.json of a
+      # release carries (scripts/latest-json.ps1).
       - name: MSI
         shell: pwsh
         env:
           DM_SIGN_THUMBPRINT: ${{ secrets.DM_SIGN_THUMBPRINT }}
-        run: cargo tauri build --bundles msi
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if ($env:TAURI_SIGNING_PRIVATE_KEY) {
+            cargo tauri build --bundles msi --config src-tauri/tauri.updater.conf.json
+          } else {
+            cargo tauri build --bundles msi
+          }
 
       - uses: actions/upload-artifact@v4
         with:
           name: msi
-          path: target/release/bundle/msi/*.msi
+          path: |
+            target/release/bundle/msi/*.msi
+            target/release/bundle/msi/*.msi.sig
           if-no-files-found: error

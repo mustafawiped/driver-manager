@@ -131,6 +131,7 @@ export function fixtureSettings(accepted: boolean): Settings {
     catalogConcurrency: 1,
     assistant: { enabled: false, webResearch: true },
     language: null,
+    autoUpdate: true,
   };
 }
 

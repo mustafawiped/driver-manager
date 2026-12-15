@@ -15,6 +15,7 @@ import { Switch } from "../components/Switch";
 import { tr } from "../i18n";
 import { api } from "../ipc/api";
 import { useRemote } from "../ipc/useRemote";
+import type { AppUpdate } from "../lib/appUpdate";
 import { restoreStatusText } from "../lib/history";
 import { LANGUAGE_CHOICES, languageChoice, languageLabel, withLanguageChoice } from "../lib/language";
 import type { Remote } from "../lib/remote";
@@ -49,6 +50,12 @@ interface SettingsViewProps {
   onRetryAssistantStatus(): void;
   /** Opened from the assistant panel: show its section first. */
   focusAssistant: boolean;
+  /** The app's own update. */
+  appUpdate: AppUpdate;
+  /** Why an update cannot install now; `null` when it can. */
+  updateBlocked: string | null;
+  onCheckUpdate(): void;
+  onInstallUpdate(): void;
 }
 
 /**
@@ -71,9 +78,14 @@ export function SettingsView({
   onAssistantStatus,
   onRetryAssistantStatus,
   focusAssistant,
+  appUpdate,
+  updateBlocked,
+  onCheckUpdate,
+  onInstallUpdate,
 }: SettingsViewProps) {
   const titleId = useId();
   const dryRunNoteId = useId();
+  const autoUpdateNoteId = useId();
   const [restore] = useRemote(() => api.getRestoreStatus(), "restore");
   const current = settings.state === "ready" ? settings.value : null;
   const listed = sources.state === "ready" ? sources.value : [];
@@ -306,6 +318,58 @@ export function SettingsView({
                 </li>
               ))}
             </ul>
+          )}
+        </Section>
+
+        <Section title={tr.update.section}>
+          <p className="section-lead">{tr.update.lead}</p>
+          <KeyValueList>
+            <KeyValue label={tr.update.version}>
+              <span className="num">{__APP_VERSION__}</span>
+              {appUpdate.phase === "upToDate" ? <span className="kv-aside">{tr.update.upToDate}</span> : null}
+              {appUpdate.phase === "available" ? <span className="kv-aside">{tr.update.available(appUpdate.info.version)}</span> : null}
+              {appUpdate.phase === "downloading" ? <span className="kv-aside">{tr.update.downloading(appUpdate.info.version)}</span> : null}
+              {appUpdate.phase === "installing" ? <span className="kv-aside">{tr.update.installing}</span> : null}
+              {appUpdate.phase === "failed" ? <span className="kv-aside">{tr.update.failed(appUpdate.error.message)}</span> : null}
+            </KeyValue>
+          </KeyValueList>
+          {current === null ? null : (
+            <Switch
+              checked={current.autoUpdate}
+              onChange={(on) => onChange({ ...current, autoUpdate: on })}
+              label={tr.update.autoSwitch}
+              disabled={saving}
+              describedBy={autoUpdateNoteId}
+            />
+          )}
+          <p className="section-lead" id={autoUpdateNoteId}>
+            {tr.update.autoNote}
+          </p>
+          {appUpdate.phase === "available" || (appUpdate.phase === "failed" && appUpdate.info !== null) ? (
+            <button
+              type="button"
+              className="button section-action"
+              data-action="install-update"
+              aria-disabled={updateBlocked !== null || undefined}
+              title={updateBlocked ?? undefined}
+              onClick={() => {
+                if (updateBlocked === null) onInstallUpdate();
+              }}
+            >
+              {tr.update.installNow}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="button section-action"
+              data-action="check-update"
+              aria-disabled={appUpdate.phase === "checking" || appUpdate.phase === "downloading" || appUpdate.phase === "installing" || undefined}
+              onClick={() => {
+                if (appUpdate.phase !== "checking" && appUpdate.phase !== "downloading" && appUpdate.phase !== "installing") onCheckUpdate();
+              }}
+            >
+              {appUpdate.phase === "checking" ? tr.update.checking : tr.update.check}
+            </button>
           )}
         </Section>
 

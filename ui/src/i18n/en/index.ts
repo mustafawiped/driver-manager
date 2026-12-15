@@ -15,6 +15,7 @@ import { results } from "./results";
 import { search } from "./search";
 import { settings } from "./settings";
 import { status } from "./status";
+import { update } from "./update";
 
 export const enMessages = {
   common,
@@ -31,4 +32,5 @@ export const enMessages = {
   job,
   history,
   assistant,
+  update,
 } as const satisfies Messages;

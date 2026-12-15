@@ -23,6 +23,8 @@
     "allow-get-allowlist",
     "allow-open-link",
     "allow-open-logs-folder",
+    "allow-check-update",
+    "allow-install-update",
     "allow-get-assistant-status",
     "allow-set-assistant-key",
     "allow-clear-assistant-key",

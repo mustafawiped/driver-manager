@@ -43,6 +43,14 @@ pub struct Settings {
     /// Turkish, English otherwise). Missing in settings written before it existed.
     #[serde(default)]
     pub language: Option<Language>,
+    /// The app looks for a newer release on GitHub when it starts and installs it once
+    /// nothing runs. On by default; missing in settings written before it existed.
+    #[serde(default = "on")]
+    pub auto_update: bool,
+}
+
+fn on() -> bool {
+    true
 }
 
 impl Settings {
@@ -113,6 +121,7 @@ impl Default for Settings {
             catalog_concurrency: 1,
             assistant: AssistantSettings::default(),
             language: None,
+            auto_update: true,
         }
     }
 }

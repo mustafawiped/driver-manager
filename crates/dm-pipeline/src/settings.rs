@@ -93,6 +93,7 @@ pub fn normalize(stored: Settings) -> Settings {
         catalog_concurrency,
         assistant: stored.assistant,
         language: stored.language,
+        auto_update: stored.auto_update,
     }
 }
 

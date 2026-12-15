@@ -37,6 +37,7 @@
 // those flags (with the fixture's managed policy), empty returns no devices, statuses gives
 // three of its third-party drivers the badges and marker a search would, and the search
 // states run the fake search over its devices.
+import type { UpdateEvent } from "../bindings/UpdateEvent";
 import type { Channel } from "@tauri-apps/api/core";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import type { AppError } from "../bindings/AppError";
@@ -530,6 +531,22 @@ mockIPC(async (cmd, payload) => {
     case "get_restore_status":
       await wait(200);
       return restore;
+    case "check_update": {
+      await wait(500);
+      const wanted = new URLSearchParams(window.location.search).get("update") === "1";
+      return wanted ? { version: "0.1.2", currentVersion: __APP_VERSION__, notes: null } : null;
+    }
+    case "install_update": {
+      const channel = args.onEvent as Channel<UpdateEvent>;
+      const total = 12_000_000;
+      for (let done = 0; done <= total; done += 1_500_000) {
+        channel.onmessage({ kind: "downloading", data: { done, total } });
+        await wait(250);
+      }
+      channel.onmessage({ kind: "installing" });
+      // The real app closes here; the preview stays on "installing".
+      return new Promise(() => undefined);
+    }
     case "open_logs_folder":
       await wait(30);
       return null;

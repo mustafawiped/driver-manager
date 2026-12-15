@@ -180,6 +180,30 @@ pub struct SearchProgress {
     pub total: u32,
 }
 
+/// A newer release of the app (`check_update`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct UpdateInfo {
+    /// The new version, such as `0.1.2`.
+    pub version: String,
+    /// The running version.
+    pub current_version: String,
+    /// The release notes, as published.
+    pub notes: Option<String>,
+}
+
+/// Streamed while `install_update` runs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "kind", content = "data", rename_all = "camelCase")]
+#[ts(export)]
+pub enum UpdateEvent {
+    /// Bytes of the installer downloaded so far, and its size when the server sent it.
+    Downloading { done: u32, total: Option<u32> },
+    /// The installer is verified and starts; Windows closes the app to install it.
+    Installing,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]

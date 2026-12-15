@@ -1,5 +1,7 @@
 // ui/src/ipc/api.ts
 import { Channel, invoke } from "@tauri-apps/api/core";
+import type { UpdateEvent } from "../bindings/UpdateEvent";
+import type { UpdateInfo } from "../bindings/UpdateInfo";
 import type { AllowedHost } from "../bindings/AllowedHost";
 import type { AppError } from "../bindings/AppError";
 import type { AssistantEvent } from "../bindings/AssistantEvent";
@@ -77,6 +79,10 @@ export const api = {
     invoke<SearchSummary>("search_updates", { request, onEvent: channel(onEvent) }),
   /** Stops the running search; it still returns its summary. `false` when none ran. */
   cancelSearch: () => invoke<boolean>("cancel_search"),
+  /** The newer release on GitHub, or `null` when this version is the newest. */
+  checkUpdate: () => invoke<UpdateInfo | null>("check_update"),
+  /** Installs the release `checkUpdate` found; Windows closes the app to install it. */
+  installUpdate: (onEvent: (e: UpdateEvent) => void) => invoke<null>("install_update", { onEvent: channel(onEvent) }),
   planInstall: (request: PlanRequest) => invoke<InstallPlan>("plan_install", { request }),
   planRollback: (request: RollbackRequest) => invoke<InstallPlan>("plan_rollback", { request }),
   planDeleteBackup: (historyId: HistoryId) => invoke<InstallPlan>("plan_delete_backup", { historyId }),

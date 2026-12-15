@@ -2015,6 +2015,10 @@ pub struct Settings {
     /// which therefore follow Windows after an upgrade (English on a non-Turkish Windows).
     #[serde(default)]
     pub language: Option<Language>,
+    /// Check for an app update when the app opens and install it once nothing runs.
+    /// On by default and when missing in older files.
+    #[serde(default = "on")]
+    pub auto_update: bool,
 }
 
 /// `dm_core::lang::Language`, serialised "tr" or "en". User-facing backend text uses the
@@ -3384,6 +3388,25 @@ pub struct SearchProgress {
     pub total: u32,
 }
 
+/// A newer release of the app (`check_update`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct UpdateInfo {
+    pub version: String,
+    pub current_version: String,
+    pub notes: Option<String>,
+}
+
+/// Streamed while `install_update` runs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "kind", content = "data", rename_all = "camelCase")]
+#[ts(export)]
+pub enum UpdateEvent {
+    Downloading { done: u32, total: Option<u32> },
+    Installing,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -3734,6 +3757,8 @@ in JS (Tauri converts them).
 | `get_allowlist` | none | `Vec<AllowedHost>` | none (read-only view) | 3 |
 | `open_link` | `link_id: LinkId` | `()` | opens an allow-listed vendor page, looked up in backend state, in the default browser | 3 |
 | `open_logs_folder` | none | `()` | opens Explorer | 5 |
+| `check_update` | none | `Option<UpdateInfo>` | reads latest.json of the newest GitHub release | 7 |
+| `install_update` | `on_event: Channel<UpdateEvent>` | `()` (Windows closes the app to install) | downloads, verifies and runs the MSI; `Busy` while a scan, search or job runs | 7 |
 | `get_assistant_status` | none | `AssistantStatus` | none | 6 |
 | `set_assistant_key` | `key: String` | `AssistantStatus` | stores the key in Credential Manager (`DriverManager/AnthropicApiKey`); never echoed | 6 |
 | `clear_assistant_key` | none | `AssistantStatus` | removes the stored key | 6 |
@@ -3797,7 +3822,7 @@ Rust signatures (the bodies land in the phases above):
 ```
 
 Registration in `lib.rs`. The `src-tauri/build.rs` command list
-(ARCHITECTURE.md 14.2) names the same 19 commands:
+(ARCHITECTURE.md 14.2) names the same 21 commands:
 
 ```rust
 // src-tauri/src/lib.rs (excerpt)
@@ -3823,6 +3848,8 @@ tauri::Builder::default()
         commands::get_allowlist,
         commands::open_link,
         commands::open_logs_folder,
+        update::check_update,
+        update::install_update,
     ])
 ```
 

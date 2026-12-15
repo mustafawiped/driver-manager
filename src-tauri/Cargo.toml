@@ -22,6 +22,7 @@ dm-pipeline.workspace = true
 dm-net.workspace = true
 dm-sources.workspace = true
 tauri.workspace = true
+tauri-plugin-updater.workspace = true
 # The search command awaits blocking file work; `examples/dump_snapshot.rs` uses it too.
 tokio.workspace = true
 serde_json.workspace = true

@@ -2231,8 +2231,8 @@ not in `%windir%\INF` before the installer started.
 ### 14.1 Commands
 
 The command list, arguments, return types and TypeScript client are in
-CONTRACTS.md section 18. There are 19 commands. They live in
-`src-tauri/src/commands.rs` as `pub async fn`, because Tauri requires `pub`
+CONTRACTS.md section 18. There are 21 commands. They live in
+`src-tauri/src/commands.rs` (the two app-update commands in `update.rs`) as `pub async fn`, because Tauri requires `pub`
 for commands defined outside `lib.rs`, and `lib.rs` registers them (14.2).
 All take only IDs and small option structs, and return
 `Result<T, AppError>`. Long operations stream
@@ -2271,7 +2271,7 @@ fn main() {
 ```
 
 ```rust
-// src-tauri/src/lib.rs (registration; same 19 commands as above)
+// src-tauri/src/lib.rs (registration; same 21 commands as above)
 .invoke_handler(tauri::generate_handler![
     commands::get_system_info,
     commands::scan_devices,
@@ -2291,10 +2291,12 @@ fn main() {
     commands::get_allowlist,
     commands::open_link,
     commands::open_logs_folder,
+    update::check_update,
+    update::install_update,
 ])
 ```
 
-Only the last `invoke_handler` call takes effect, so all 19 commands are in
+Only the last `invoke_handler` call takes effect, so all 21 commands are in
 one list.
 
 Each phase registers only the commands it implements, in `build.rs`,
@@ -2544,6 +2546,17 @@ recreates the folder with `D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)`. The helper
 still validates the root and every child it opens (section 4.3).
 
 ## 19. User interface
+
+- **App updates**: the Tauri updater plugin (Rust API only; its JavaScript API
+  is not granted) reads `latest.json` of the newest GitHub release, checks the
+  MSI against the updater public key in `tauri.conf.json` and runs it in
+  passive mode; Windows closes the app to install. `Settings.auto_update` (on
+  by default) checks once when the app opens and installs as soon as no scan,
+  search or job runs; `install_update` holds the job slot while it downloads.
+  Settings shows the version and a manual check. CI signs the MSI with the
+  updater key from the repository secrets (`.msi.sig`), and
+  `scripts/latest-json.ps1` writes the release's `latest.json`. Losing the
+  private key stops updates to installed copies.
 
 - **Devices**: grouped by setup class, as the spec asks. A group's heading is
   the class description (`class_description`, 8.2), or the class name when
