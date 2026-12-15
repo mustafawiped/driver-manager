@@ -6,13 +6,14 @@ export const search = {
   // The strip.
   stripLabel: "Update search",
   sourcesLabel: "Sources",
-  titleRunning: "Searching for driver updates",
+  titleRunning: { quick: "Quick check running", detailed: "Detailed check running" },
   titleRunningDevice: (name: string) => `Searching deeper for ${name}`,
   titleFailed: "The search stopped",
-  titleFinished: "Search finished",
+  titleFinished: { quick: "Quick check finished", detailed: "Detailed check finished" },
   titleFinishedDevice: (name: string) => `Deeper search for ${name} finished`,
   // Not "finished": some answers are not final (D40).
-  titleEnded: "The search ended",
+  titleEnded: { quick: "Quick check ended", detailed: "Detailed check ended" },
+  quickHint: "The quick check looked at often updated devices; run the Detailed check for every device.",
   titleEndedDevice: (name: string) => `Deeper search for ${name} ended`,
   waiting: "Waiting for the first results. Nothing is downloaded or installed.",
   soFar: (n: number) => `Results so far for ${count(n, "device")}. Nothing is downloaded or installed.`,

@@ -35,8 +35,8 @@ use dm_core::{
     error::{AppError, ErrorCode, SourceError},
     ids::{CandidateId, DeviceId, SourceId},
     ipc::{
-        DeviceDetail, DeviceUpdate, DeviceView, InventorySnapshot, SearchEvent, SearchRequest,
-        SearchSummary, SourceOutcome, SourceReport,
+        DeviceDetail, DeviceUpdate, DeviceView, InventorySnapshot, SearchDepth, SearchEvent,
+        SearchRequest, SearchSummary, SourceOutcome, SourceReport,
     },
     platform::Budget,
     search::{CoverageState, SourceCoverage, StopReason},
@@ -63,8 +63,10 @@ use crate::{
 pub struct SearchConfig {
     /// Sources searching at once.
     pub max_concurrent_sources: usize,
-    /// Network sources: 2 minutes by default.
+    /// Network sources in a Quick check: 2 minutes by default.
     pub network_budget: Duration,
+    /// Network sources in a Detailed check, which asks for every device: 10 minutes.
+    pub detailed_network_budget: Duration,
     /// Windows Update: a WUA search took 25-32 s on the development PC, and about 116 s
     /// right after an aborted one; the source retries transient errors itself inside this.
     pub windows_update_budget: Duration,
@@ -82,6 +84,7 @@ impl Default for SearchConfig {
         Self {
             max_concurrent_sources: 4,
             network_budget: Duration::from_secs(120),
+            detailed_network_budget: Duration::from_secs(600),
             windows_update_budget: Duration::from_secs(150),
             local_budget: Duration::from_secs(60),
             grace: Duration::from_secs(5),
@@ -91,11 +94,13 @@ impl Default for SearchConfig {
 }
 
 impl SearchConfig {
-    pub fn budget_for(&self, source: SourceId) -> Duration {
+    pub fn budget_for(&self, source: SourceId, depth: SearchDepth) -> Duration {
         if source == SourceId::WindowsUpdate {
             self.windows_update_budget
         } else if source.is_local() {
             self.local_budget
+        } else if depth == SearchDepth::Detailed {
+            self.detailed_network_budget
         } else {
             self.network_budget
         }
@@ -175,12 +180,47 @@ pub fn is_skipped(device: &Device) -> bool {
         .any(|e| enumerator.eq_ignore_ascii_case(e))
 }
 
+/// The order a device class is searched in within a priority group: the classes whose
+/// drivers are updated most often first. `None` for a class a Quick check leaves to the
+/// Detailed check (System counts only with a vendor's driver, `often_updated`).
+fn class_rank(device: &Device) -> Option<u8> {
+    const CLASSES: [&str; 7] = [
+        "Display",
+        "Media",
+        "Net",
+        "Bluetooth",
+        "Camera",
+        "Image",
+        "System",
+    ];
+    let class = device.class_name.as_deref()?;
+    CLASSES
+        .iter()
+        .position(|c| c.eq_ignore_ascii_case(class))
+        .map(|i| i as u8)
+}
+
+/// Whether a Quick check asks the network sources for `device`: graphics, audio,
+/// network, Bluetooth, camera and imaging devices, and system devices on a vendor's
+/// (`oem<N>.inf`) driver such as chipset, management engine or Thunderbolt drivers.
+/// Firmware and every other class wait for the Detailed check.
+pub fn often_updated(device: &Device) -> bool {
+    let is_system = device
+        .class_name
+        .as_deref()
+        .is_some_and(|c| c.eq_ignore_ascii_case("System"));
+    let vendor_driver = device.driver.as_ref().is_some_and(|d| d.inbox.is_none());
+    class_rank(device).is_some() && (!is_system || vendor_driver)
+}
+
 /// Whether `source` searches `device` (D31 policy, 9.12): Windows Update covers every
 /// device; the other network sources skip devices on Windows' generic class driver unless
-/// they have a problem code or the user asked to search deeper; the Driver Store (and the
-/// other local copies) covers devices with no driver, a problem code, Basic Display or a
-/// generic driver.
-pub fn source_covers(source: SourceId, device: &Device, deeper: bool) -> bool {
+/// they have a problem code or the user asked to search deeper or for a Detailed check,
+/// and in a Quick check they also skip devices outside the often updated classes
+/// (`often_updated`) unless the device has a problem or no driver; the Driver Store (and
+/// the other local copies) covers devices with no driver, a problem code, Basic Display or
+/// a generic driver.
+pub fn source_covers(source: SourceId, device: &Device, deeper: bool, depth: SearchDepth) -> bool {
     let inbox = device.driver.as_ref().and_then(|d| d.inbox);
     let problem = device.state.problem.is_some();
     if source == SourceId::WindowsUpdate {
@@ -191,13 +231,21 @@ pub fn source_covers(source: SourceId, device: &Device, deeper: bool) -> bool {
             || has_missing_driver(device)
             || matches!(inbox, Some(InboxKind::BasicDisplay | InboxKind::Generic))
     } else {
-        inbox != Some(InboxKind::Generic) || problem || deeper
+        // Detailed, deeper, a problem or no driver: always; otherwise only often updated
+        // devices on a driver of their own.
+        deeper
+            || depth == SearchDepth::Detailed
+            || problem
+            || device.driver.is_none()
+            || has_missing_driver(device)
+            || (inbox != Some(InboxKind::Generic) && often_updated(device))
     }
 }
 
 /// Device priority (ARCHITECTURE.md 17, D37): network adapters without a driver, then
 /// problem codes, then missing drivers and Basic Display, then generic drivers, then the
-/// oldest driver dates. Stable within a group.
+/// rest; within a group the often updated classes first (`class_rank`: graphics, audio,
+/// network, Bluetooth, ...), then the oldest driver dates. Stable within a group.
 pub fn priority_order(devices: &mut [Device]) {
     let group = |d: &Device| {
         let missing = has_missing_driver(d);
@@ -219,10 +267,14 @@ pub fn priority_order(devices: &mut [Device]) {
         }
     };
     devices.sort_by(|a, b| {
-        group(a).cmp(&group(b)).then_with(|| {
-            let date = |d: &Device| d.driver.as_ref().and_then(|x| x.date);
-            date(a).cmp(&date(b))
-        })
+        let rank = |d: &Device| class_rank(d).unwrap_or(u8::MAX);
+        group(a)
+            .cmp(&group(b))
+            .then_with(|| rank(a).cmp(&rank(b)))
+            .then_with(|| {
+                let date = |d: &Device| d.driver.as_ref().and_then(|x| x.date);
+                date(a).cmp(&date(b))
+            })
     });
 }
 
@@ -512,6 +564,7 @@ impl SearchState {
             devices = plan.scope.len(),
             sources = plan.runs.len(),
             deeper = input.request.search_deeper,
+            depth = ?input.request.depth,
             "search started"
         );
         let summary = self.execute(input, plan, cancel, on_event).await;
@@ -573,7 +626,7 @@ impl SearchState {
                 system: system.clone(),
                 devices: run.devices,
                 deeper: request.search_deeper,
-                budget: config.budget_for(descriptor.id),
+                budget: config.budget_for(descriptor.id, request.depth),
                 grace: config.grace,
                 resolve_timeout: config.resolve_timeout,
                 cancel: cancel.clone(),
@@ -717,6 +770,7 @@ impl Plan {
             .map(|v| (key(&v.device.id), v.status))
             .collect();
         let deeper = request.search_deeper;
+        let depth = request.depth;
         let mut scope = Vec::new();
         for device in ordered {
             let status_before = status_of[&key(&device.id)];
@@ -727,7 +781,7 @@ impl Plan {
                 candidates
                     .iter()
                     .map(|s| s.descriptor().id)
-                    .filter(|id| source_covers(*id, &device, deeper))
+                    .filter(|id| source_covers(*id, &device, deeper, depth))
                     .collect()
             };
             scope.push(DeviceRun {
@@ -1880,9 +1934,103 @@ mod tests {
             devices: Some(vec![DeviceId::from(r"pci\generic\1")]),
             sources: None,
             search_deeper: true,
+            depth: SearchDepth::Quick,
         };
         SearchState::new().run(deeper, recorder().0).await.unwrap();
         assert_eq!(ids(&catalog.asked()[0]), [r"PCI\GENERIC\1"]);
+    }
+
+    #[tokio::test]
+    async fn a_quick_check_asks_the_catalog_for_often_updated_devices_and_a_detailed_one_for_all() {
+        let in_box = |mut d: Device| {
+            d.driver.as_mut().unwrap().inbox = Some(InboxKind::DeviceSpecific);
+            d
+        };
+        let usb = in_box(with_driver(device(r"PCI\USB\1", "USB"), "usbxhci.inf"));
+        let firmware = with_driver(device(r"UEFI\RES_1\0", "Firmware"), "oem40.inf");
+        let windows_system = in_box(with_driver(
+            device(r"ACPI\PNP0C02\1", "System"),
+            "machine.inf",
+        ));
+        let chipset = with_driver(device(r"PCI\VEN_8086&DEV_A0A3\1", "System"), "oem12.inf");
+        let audio = with_driver(device(r"HDAUDIO\FUNC_01\1", "MEDIA"), "oem7.inf");
+        let windows_audio = in_box(with_driver(
+            device(r"HDAUDIO\FUNC_01\2", "Media"),
+            "hdaudio.inf",
+        ));
+        let gpu = with_driver(device(r"PCI\VEN_10DE&DEV_28E0\1", "Display"), "oem30.inf");
+        let broken_usb = with_problem(usb.clone(), 10);
+        let mut broken_usb = broken_usb;
+        broken_usb.id = DeviceId::from(r"PCI\USB\2");
+        let all = vec![
+            usb.clone(),
+            firmware.clone(),
+            windows_system.clone(),
+            chipset.clone(),
+            audio.clone(),
+            windows_audio.clone(),
+            gpu.clone(),
+            broken_usb.clone(),
+        ];
+        let ids = |list: &[DeviceId]| list.iter().map(|d| d.0.clone()).collect::<Vec<_>>();
+
+        // Quick (the default): the problem device first, then graphics before audio before
+        // the vendor's system driver; plain USB, firmware and Windows' own system driver wait.
+        let catalog = Arc::new(Fake::new(SourceId::MicrosoftUpdateCatalog));
+        SearchState::new()
+            .run(input(all.clone(), vec![catalog.clone()]), recorder().0)
+            .await
+            .unwrap();
+        assert_eq!(
+            ids(&catalog.asked()[0]),
+            [
+                broken_usb.id.0.as_str(),
+                gpu.id.0.as_str(),
+                audio.id.0.as_str(),
+                windows_audio.id.0.as_str(),
+                chipset.id.0.as_str(),
+            ]
+        );
+
+        // Detailed: every device, still graphics first.
+        let catalog = Arc::new(Fake::new(SourceId::MicrosoftUpdateCatalog));
+        let mut detailed = input(all, vec![catalog.clone()]);
+        detailed.request.depth = SearchDepth::Detailed;
+        SearchState::new()
+            .run(detailed, recorder().0)
+            .await
+            .unwrap();
+        let asked = ids(&catalog.asked()[0]);
+        assert_eq!(asked.len(), 8, "{asked:?}");
+        assert_eq!(asked[0], broken_usb.id.0);
+        assert_eq!(asked[1], gpu.id.0);
+        for d in [&usb, &firmware, &windows_system] {
+            assert!(asked.contains(&d.id.0), "{}", d.id.0);
+        }
+    }
+
+    #[test]
+    fn a_detailed_check_gives_the_network_sources_the_longer_budget() {
+        let config = SearchConfig::default();
+        let catalog = SourceId::MicrosoftUpdateCatalog;
+        assert_eq!(
+            config.budget_for(catalog, SearchDepth::Quick),
+            Duration::from_secs(120)
+        );
+        assert_eq!(
+            config.budget_for(catalog, SearchDepth::Detailed),
+            Duration::from_secs(600)
+        );
+        for depth in [SearchDepth::Quick, SearchDepth::Detailed] {
+            assert_eq!(
+                config.budget_for(SourceId::WindowsUpdate, depth),
+                config.windows_update_budget
+            );
+            assert_eq!(
+                config.budget_for(SourceId::DriverStore, depth),
+                config.local_budget
+            );
+        }
     }
 
     #[tokio::test]

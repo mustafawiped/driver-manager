@@ -16,6 +16,7 @@ import type { NotApplicableReason } from "../bindings/NotApplicableReason";
 import type { OsLabelClass } from "../bindings/OsLabelClass";
 import type { RiskFlag } from "../bindings/RiskFlag";
 import type { ScreenStep } from "../bindings/ScreenStep";
+import type { SearchDepth } from "../bindings/SearchDepth";
 import type { StopReason } from "../bindings/StopReason";
 import type { Verdict } from "../bindings/Verdict";
 import { months } from "../i18n";
@@ -71,7 +72,8 @@ export function updateOf(view: DeviceView): DeviceUpdate {
 }
 
 /** What a running search is asked to cover: every device, or one ("Search deeper"). */
-export type SearchScope = { kind: "all" } | { kind: "device"; id: DeviceId };
+/** A whole-PC check (Quick or Detailed), or "Search deeper" for one device. */
+export type SearchScope = { kind: "all"; depth: SearchDepth } | { kind: "device"; id: DeviceId };
 
 /**
  * The rows as the list shows them: each streamed result applied; and while a search runs,

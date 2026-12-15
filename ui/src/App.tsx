@@ -104,8 +104,8 @@ function isTypingTarget(target: EventTarget | null): boolean {
 
 function searchRequest(scope: SearchScope): SearchRequest {
   return scope.kind === "all"
-    ? { devices: null, sources: null, searchDeeper: false }
-    : { devices: [scope.id], sources: null, searchDeeper: true };
+    ? { devices: null, sources: null, searchDeeper: false, depth: scope.depth }
+    : { devices: [scope.id], sources: null, searchDeeper: true, depth: "quick" };
 }
 
 /** `plan_install`, `plan_rollback` or `plan_delete_backup` for a confirmation's request. */
@@ -953,7 +953,8 @@ export function App() {
           onScan={rescan}
           searching={searching}
           searchBlocked={searchBlocked}
-          onSearch={() => requestSearch({ kind: "all" })}
+          searchingDepth={searching && run?.scope.kind === "all" ? run.scope.depth : null}
+          onSearch={(depth) => requestSearch({ kind: "all", depth })}
         />
         <div className="banners">
           {system?.managed ? (

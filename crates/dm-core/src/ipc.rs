@@ -75,6 +75,24 @@ pub struct SearchRequest {
     /// ladder's stop rule, and the per-device Catalog lookup for a device on a generic
     /// driver. The device detail sends it for that one device.
     pub search_deeper: bool,
+    /// Quick or Detailed check (`SearchDepth`); a request without it is a Quick check.
+    #[serde(default)]
+    pub depth: SearchDepth,
+}
+
+/// How much of the PC a whole-PC search covers.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum SearchDepth {
+    /// The Catalog and the other network sources ask only for devices whose drivers are
+    /// often updated (graphics, audio, network, Bluetooth, camera, vendor system drivers)
+    /// and for devices with a problem or no driver, in the network budget.
+    #[default]
+    Quick,
+    /// The network sources ask for every searched device, generic drivers included, in
+    /// the longer detailed budget.
+    Detailed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

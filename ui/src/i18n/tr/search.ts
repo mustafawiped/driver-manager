@@ -6,13 +6,14 @@ export const search = {
   // The strip.
   stripLabel: "Güncelleme araması",
   sourcesLabel: "Kaynaklar",
-  titleRunning: "Sürücü güncellemeleri aranıyor",
+  titleRunning: { quick: "Hızlı kontrol sürüyor", detailed: "Detaylı kontrol sürüyor" },
   titleRunningDevice: (name: string) => `${name} için daha derin aranıyor`,
   titleFailed: "Arama durdu",
-  titleFinished: "Arama tamamlandı",
+  titleFinished: { quick: "Hızlı kontrol tamamlandı", detailed: "Detaylı kontrol tamamlandı" },
   titleFinishedDevice: (name: string) => `${name} için daha derin arama tamamlandı`,
   // Not "finished": some answers are not final (D40).
-  titleEnded: "Arama sona erdi",
+  titleEnded: { quick: "Hızlı kontrol sona erdi", detailed: "Detaylı kontrol sona erdi" },
+  quickHint: "Hızlı kontrol sık güncellenen cihazlara baktı; her cihaz için Detaylı kontrolü çalıştırın.",
   titleEndedDevice: (name: string) => `${name} için daha derin arama sona erdi`,
   waiting: "İlk sonuçlar bekleniyor. Hiçbir şey indirilmez veya kurulmaz.",
   soFar: (n: number) => `Şimdiye kadar ${formatCount(n)} cihaz için sonuç geldi. Hiçbir şey indirilmez veya kurulmaz.`,

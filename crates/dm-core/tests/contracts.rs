@@ -4,7 +4,7 @@ use dm_core::{
     error::{AppError, ErrorCode},
     helper_proto::ToHelper,
     ids::{CandidateId, DeviceId, JobId, SourceId},
-    ipc::{DeviceUpdate, SearchEvent, SearchRequest},
+    ipc::{DeviceUpdate, SearchDepth, SearchEvent, SearchRequest},
     job::{DryRunReport, ItemOutcome, JobEvent, JobStage, JobStarted, StageEvent},
     rank::{DriverRank, MatchType, SelectionKey, verdict},
     search::{CheckState, IdLevel, NoDriverReason, QueryRecord, StopReason},
@@ -441,5 +441,22 @@ fn phase3_wire_format_is_stable() {
     .unwrap();
     assert_eq!(request.sources, Some(vec![SourceId::DriverStore]));
     assert!(request.search_deeper);
+    assert_eq!(
+        request.depth,
+        SearchDepth::Quick,
+        "a request without a depth is quick"
+    );
     assert!(!SearchRequest::default().search_deeper);
+    let detailed: SearchRequest = serde_json::from_value(serde_json::json!({
+        "devices": null,
+        "sources": null,
+        "searchDeeper": false,
+        "depth": "detailed"
+    }))
+    .unwrap();
+    assert_eq!(detailed.depth, SearchDepth::Detailed);
+    assert_eq!(
+        serde_json::to_string(&SearchDepth::Quick).unwrap(),
+        r#""quick""#
+    );
 }

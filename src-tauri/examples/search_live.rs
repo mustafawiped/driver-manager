@@ -102,6 +102,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             devices: None,
             sources: None,
             search_deeper: false,
+            depth: Default::default(),
         },
         config: SearchConfig::default(),
     };

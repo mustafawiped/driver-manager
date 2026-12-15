@@ -44,6 +44,10 @@ export const app = {
   scanning: "Taranıyor…",
   scanAgain: "Yeniden tara",
   searching: "Aranıyor…",
-  searchButton: "Güncelleme ara",
-  searchTitle: "Açık kaynaklara daha yeni sürücü olup olmadığını sorar. Hiçbir şey indirilmez veya kurulmaz.",
+  quickCheck: "Hızlı kontrol",
+  quickCheckTitle:
+    "Sık güncellenen cihazlara (ekran kartı, ses, ağ, Bluetooth, kamera, üretici sistem sürücüleri) ve sorunlu cihazlara bakar; yaklaşık 2 dakika. Hiçbir şey indirilmez veya kurulmaz.",
+  detailedCheck: "Detaylı kontrol",
+  detailedCheckTitle:
+    "Her cihaza, Windows'un genel sürücüsünü kullananlara da bakar; 10 dakikaya kadar sürebilir. Hiçbir şey indirilmez veya kurulmaz.",
 } as const;

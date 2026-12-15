@@ -3281,6 +3281,22 @@ pub struct SearchRequest {
     /// ladder's stop rule, and the per-device Catalog lookup for a device on a generic
     /// driver. The device detail sends it for that one device.
     pub search_deeper: bool,
+    /// Quick or Detailed check (`SearchDepth`); a request without it is a Quick check.
+    #[serde(default)]
+    pub depth: SearchDepth,
+}
+
+/// How much of the PC a whole-PC search covers (ARCHITECTURE.md 17).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum SearchDepth {
+    /// Network sources ask only for often updated devices and devices with a problem or
+    /// no driver, in the network budget (2 minutes).
+    #[default]
+    Quick,
+    /// Network sources ask for every searched device, in the detailed budget (10 minutes).
+    Detailed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -3718,6 +3734,8 @@ Rules the table does not show:
 - `search_updates` streams `SearchEvent::DeviceUpdated` per device as each source is
   done with it (D37), so a device can get several. `SearchRequest::search_deeper` is
   set by the device detail's "Search deeper" button, for one device (D22, D31).
+  `SearchRequest::depth` comes from the header's Quick check and Detailed check
+  buttons; it is optional on the wire and means Quick when absent.
   Local sources (`SourceId::is_local`) send nothing anywhere and run even when the
   network is off.
 - `set_settings` refuses settings that fail `Settings::validate` with `InvalidInput`:

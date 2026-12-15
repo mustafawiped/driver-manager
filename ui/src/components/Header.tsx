@@ -1,4 +1,5 @@
-import { BotMessageSquare, History, LoaderCircle, RotateCw, Search, SlidersHorizontal } from "lucide-react";
+import { BotMessageSquare, History, LoaderCircle, RotateCw, ScanSearch, Search, SlidersHorizontal } from "lucide-react";
+import type { SearchDepth } from "../bindings/SearchDepth";
 import type { SystemInfo } from "../bindings/SystemInfo";
 import { tr } from "../i18n";
 import { cx } from "../lib/cx";
@@ -36,7 +37,9 @@ interface HeaderProps {
    * available. Shown as the button's tooltip.
    */
   searchBlocked: string | null;
-  onSearch(): void;
+  /** The whole-PC check that runs; `null` when none does (none, or "Search deeper"). */
+  searchingDepth: SearchDepth | null;
+  onSearch(depth: SearchDepth): void;
 }
 
 export function Header({
@@ -55,6 +58,7 @@ export function Header({
   onScan,
   searching,
   searchBlocked,
+  searchingDepth,
   onSearch,
 }: HeaderProps) {
   const searchUnavailable = searching || searchBlocked !== null;
@@ -124,16 +128,29 @@ export function Header({
         </button>
         <button
           type="button"
+          className="button"
+          data-action="search-detailed"
+          aria-disabled={searchUnavailable || undefined}
+          title={searchBlocked ?? tr.app.detailedCheckTitle}
+          onClick={() => {
+            if (!searchUnavailable) onSearch("detailed");
+          }}
+        >
+          {searchingDepth === "detailed" ? <LoaderCircle className="spin" /> : <ScanSearch />}
+          {searchingDepth === "detailed" ? tr.app.searching : tr.app.detailedCheck}
+        </button>
+        <button
+          type="button"
           className="button button-primary"
           data-action="search"
           aria-disabled={searchUnavailable || undefined}
-          title={searchBlocked ?? tr.app.searchTitle}
+          title={searchBlocked ?? tr.app.quickCheckTitle}
           onClick={() => {
-            if (!searchUnavailable) onSearch();
+            if (!searchUnavailable) onSearch("quick");
           }}
         >
-          {searching ? <LoaderCircle className="spin" /> : <Search />}
-          {searching ? tr.app.searching : tr.app.searchButton}
+          {searchingDepth === "quick" ? <LoaderCircle className="spin" /> : <Search />}
+          {searchingDepth === "quick" ? tr.app.searching : tr.app.quickCheck}
         </button>
       </div>
     </header>

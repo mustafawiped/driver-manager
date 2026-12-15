@@ -44,6 +44,10 @@ export const app = {
   scanning: "Scanning…",
   scanAgain: "Scan again",
   searching: "Searching…",
-  searchButton: "Search for updates",
-  searchTitle: "Asks the enabled sources whether newer drivers exist. Nothing is downloaded or installed.",
+  quickCheck: "Quick check",
+  quickCheckTitle:
+    "Looks at often updated devices (graphics, audio, network, Bluetooth, camera, vendor system drivers) and devices with a problem; about 2 minutes. Nothing is downloaded or installed.",
+  detailedCheck: "Detailed check",
+  detailedCheckTitle:
+    "Looks at every device, those on Windows' generic drivers too; can take up to 10 minutes. Nothing is downloaded or installed.",
 } as const;

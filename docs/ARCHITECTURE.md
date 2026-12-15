@@ -2471,15 +2471,28 @@ mutex because a running job is awaited.
 - Sources run concurrently, each with its own time budget (`Budget`: a
   deadline and the search's cancel flag, D37) instead of a fixed timeout. The
   WUA budget comes from measurement (the prototype's search took 38 s), not
-  from a fixed 5 minutes; the network sources get 2 minutes by default. A
+  from a fixed 5 minutes; the network sources get 2 minutes in a Quick check
+  and 10 minutes in a Detailed check (`SearchDepth`). A
   source works through its devices in priority order and keeps what it
   delivered when its budget runs out. Catalog requests run one at a time by
   default (`Settings::catalog_concurrency`, 2 as an opt-in, D22).
 - Device priority (D37): devices with a problem code (28, 1, 10, 18 and
   similar), then missing drivers and Basic Display, then generic drivers, then
-  old driver dates; network adapters without a driver first. ROOT and SWD
+  old driver dates; network adapters without a driver first. Within a group the
+  often updated classes come first: Display, Media, Net, Bluetooth, Camera,
+  Image, System. ROOT and SWD
   software devices and HID devices are skipped. Scans are never scheduled at
   fixed times.
+- Quick and Detailed checks (`SearchRequest::depth`). The header offers both;
+  a Quick check is the default. In a Quick check the Catalog and the other
+  network sources (not Windows Update, which answers for the whole PC in one
+  query) ask only for devices with a problem code or no driver, and for devices
+  in the often updated classes above that are not on a generic driver; a System
+  device counts only with a vendor's `oem<N>.inf` driver (chipset, management
+  engine, Thunderbolt). Firmware and every other class wait for the Detailed
+  check, which asks the network sources for every searched device, generic
+  drivers included. The local sources cover the same devices in both. "Search
+  deeper" for one device covers it whatever the depth.
 - Downloads in a job run at most 2 at once.
 - One job at a time. Scans and searches return `Busy` while a job installs,
   because the inventory is changing.

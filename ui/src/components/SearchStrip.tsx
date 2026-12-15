@@ -53,12 +53,16 @@ export function SearchStrip({ run, names, deviceName, onShowReport, onDismiss }:
   const failed = run.phase === "failed";
   const reached = run.reached.size;
 
+  const depth = run.scope.kind === "all" ? run.scope.depth : "quick";
   let title: string;
-  if (running) title = deviceName === null ? tr.search.titleRunning : tr.search.titleRunningDevice(deviceName);
+  if (running) title = deviceName === null ? tr.search.titleRunning[depth] : tr.search.titleRunningDevice(deviceName);
   else if (failed) title = tr.search.titleFailed;
-  else if (runComplete(run)) title = deviceName === null ? tr.search.titleFinished : tr.search.titleFinishedDevice(deviceName);
+  else if (runComplete(run))
+    title = deviceName === null ? tr.search.titleFinished[depth] : tr.search.titleFinishedDevice(deviceName);
   // Not "finished": some answers are not final (D40).
-  else title = deviceName === null ? tr.search.titleEnded : tr.search.titleEndedDevice(deviceName);
+  else title = deviceName === null ? tr.search.titleEnded[depth] : tr.search.titleEndedDevice(deviceName);
+  // After a Quick check of the whole PC, the way to the rest.
+  const hint = !running && !failed && run.scope.kind === "all" && run.scope.depth === "quick" ? ` ${tr.search.quickHint}` : "";
 
   const TitleIcon = running ? LoaderCircle : failed ? CircleExclamationPoint : runComplete(run) ? CircleCheck : CircleDashed;
 
@@ -73,7 +77,7 @@ export function SearchStrip({ run, names, deviceName, onShowReport, onDismiss }:
               ? reached === 0
                 ? tr.search.waiting
                 : tr.search.soFar(reached)
-              : runSummary(run, names)}
+              : `${runSummary(run, names)}${hint}`}
           </p>
         </div>
         {running ? null : (
