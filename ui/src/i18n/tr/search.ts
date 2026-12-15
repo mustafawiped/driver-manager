@@ -18,6 +18,12 @@ export const search = {
   waiting: "İlk sonuçlar bekleniyor. Hiçbir şey indirilmez veya kurulmaz.",
   soFar: (n: number) => `Şimdiye kadar ${formatCount(n)} cihaz için sonuç geldi. Hiçbir şey indirilmez veya kurulmaz.`,
   showReport: "Raporu göster",
+  stop: "Durdur",
+  stopping: "Durduruluyor…",
+  restart: "Yeniden başlat",
+  titleStopped: "Arama durduruldu",
+  percent: (n: number) => `%${n}`,
+  progressLabel: "Arama ilerlemesi",
   closeSummary: "Arama özetini kapat",
 
   // One source's state.

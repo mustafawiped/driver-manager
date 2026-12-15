@@ -36,7 +36,7 @@ use dm_core::{
     ids::{CandidateId, DeviceId, SourceId},
     ipc::{
         DeviceDetail, DeviceUpdate, DeviceView, InventorySnapshot, SearchDepth, SearchEvent,
-        SearchRequest, SearchSummary, SourceOutcome, SourceReport,
+        SearchProgress, SearchRequest, SearchSummary, SourceOutcome, SourceReport,
     },
     platform::Budget,
     search::{CoverageState, SourceCoverage, StopReason},
@@ -63,11 +63,11 @@ use crate::{
 pub struct SearchConfig {
     /// Sources searching at once.
     pub max_concurrent_sources: usize,
-    /// Network sources in a Quick check: 2 minutes by default.
+    /// Network sources in a Quick check: 5 minutes by default.
     pub network_budget: Duration,
-    /// Network sources in a Detailed check, which asks for every device: 10 minutes.
+    /// Network sources in a Detailed check, which asks for every device: 30 minutes.
     pub detailed_network_budget: Duration,
-    /// Windows Update: a WUA search took 25-32 s on the development PC, and about 116 s
+    /// Windows Update: a WUA search took 25-63 s on the development PC, and about 116 s
     /// right after an aborted one; the source retries transient errors itself inside this.
     pub windows_update_budget: Duration,
     /// Sources that read this PC only (`SourceId::is_local`): the Driver Store took 26 ms
@@ -83,9 +83,9 @@ impl Default for SearchConfig {
     fn default() -> Self {
         Self {
             max_concurrent_sources: 4,
-            network_budget: Duration::from_secs(120),
-            detailed_network_budget: Duration::from_secs(600),
-            windows_update_budget: Duration::from_secs(150),
+            network_budget: Duration::from_secs(300),
+            detailed_network_budget: Duration::from_secs(1800),
+            windows_update_budget: Duration::from_secs(300),
             local_budget: Duration::from_secs(60),
             grace: Duration::from_secs(5),
             resolve_timeout: Duration::from_secs(30),
@@ -210,14 +210,14 @@ pub fn often_updated(device: &Device) -> bool {
         .as_deref()
         .is_some_and(|c| c.eq_ignore_ascii_case("System"));
     let vendor_driver = device.driver.as_ref().is_some_and(|d| d.inbox.is_none());
-    class_rank(device).is_some() && (!is_system || vendor_driver)
+    class_rank(device).is_some() && (!is_system || vendor_driver || device.driver.is_none())
 }
 
 /// Whether `source` searches `device` (D31 policy, 9.12): Windows Update covers every
 /// device; the other network sources skip devices on Windows' generic class driver unless
 /// they have a problem code or the user asked to search deeper or for a Detailed check,
-/// and in a Quick check they also skip devices outside the often updated classes
-/// (`often_updated`) unless the device has a problem or no driver; the Driver Store (and
+/// and in a Quick check they ask only for devices in the often updated classes
+/// (`often_updated`); the Driver Store (and
 /// the other local copies) covers devices with no driver, a problem code, Basic Display or
 /// a generic driver.
 pub fn source_covers(source: SourceId, device: &Device, deeper: bool, depth: SearchDepth) -> bool {
@@ -231,14 +231,13 @@ pub fn source_covers(source: SourceId, device: &Device, deeper: bool, depth: Sea
             || has_missing_driver(device)
             || matches!(inbox, Some(InboxKind::BasicDisplay | InboxKind::Generic))
     } else {
-        // Detailed, deeper, a problem or no driver: always; otherwise only often updated
-        // devices on a driver of their own.
+        // Detailed or deeper: every device. Quick: only the often updated classes, on a
+        // driver of their own or with no working driver; other devices with a problem still
+        // get Windows Update and the local sources, and the Detailed check.
+        let needs_driver = problem || device.driver.is_none() || has_missing_driver(device);
         deeper
             || depth == SearchDepth::Detailed
-            || problem
-            || device.driver.is_none()
-            || has_missing_driver(device)
-            || (inbox != Some(InboxKind::Generic) && often_updated(device))
+            || (often_updated(device) && (needs_driver || inbox != Some(InboxKind::Generic)))
     }
 }
 
@@ -637,6 +636,8 @@ impl SearchState {
             tasks.spawn(task.run().instrument(span));
         }
         drop(tx);
+        // Every source is planned now: 0 of the total.
+        aggregator.progress();
 
         while let Some(msg) = rx.recv().await {
             aggregator.handle(msg);
@@ -1086,6 +1087,24 @@ impl Aggregator<'_> {
         (self.on_event)(event);
     }
 
+    /// Sends how many device lookups of the search are done, out of all planned: a
+    /// finished source counts every device it was planned for.
+    fn progress(&self) {
+        let (mut done, mut total) = (0usize, 0usize);
+        for run in self.sources.values() {
+            total += run.planned.len();
+            done += if run.finished {
+                run.planned.len()
+            } else {
+                run.delivered.len().min(run.planned.len())
+            };
+        }
+        self.emit(SearchEvent::Progress(SearchProgress {
+            done: u32::try_from(done).unwrap_or(u32::MAX),
+            total: u32::try_from(total).unwrap_or(u32::MAX),
+        }));
+    }
+
     fn device_index(&self, id: &DeviceId) -> Option<usize> {
         let k = key(id);
         self.devices.iter().position(|d| key(&d.device.id) == k)
@@ -1160,14 +1179,17 @@ impl Aggregator<'_> {
             .into_iter()
             .filter(|d| d.draft.device_id.0.eq_ignore_ascii_case(&device_id.0))
             .collect();
-        if let Some(run) = self.sources.get_mut(&source) {
-            let k = key(device_id);
-            run.delivered.insert(k);
-        }
+        let newly = self
+            .sources
+            .get_mut(&source)
+            .is_some_and(|run| run.delivered.insert(key(device_id)));
         let run = &mut self.devices[index];
         run.coverage.insert(source, coverage);
         run.drafts.insert(source, drafts);
         self.refresh(index);
+        if newly {
+            self.progress();
+        }
     }
 
     fn source_finished(
@@ -1213,6 +1235,7 @@ impl Aggregator<'_> {
         );
         self.emit(SearchEvent::SourceFinished(report.clone()));
         self.reports.push(report);
+        self.progress();
     }
 
     fn report(
@@ -1974,8 +1997,8 @@ mod tests {
         ];
         let ids = |list: &[DeviceId]| list.iter().map(|d| d.0.clone()).collect::<Vec<_>>();
 
-        // Quick (the default): the problem device first, then graphics before audio before
-        // the vendor's system driver; plain USB, firmware and Windows' own system driver wait.
+        // Quick (the default): graphics before audio before the vendor's system driver;
+        // USB (even with a problem), firmware and Windows' own system driver wait.
         let catalog = Arc::new(Fake::new(SourceId::MicrosoftUpdateCatalog));
         SearchState::new()
             .run(input(all.clone(), vec![catalog.clone()]), recorder().0)
@@ -1984,7 +2007,6 @@ mod tests {
         assert_eq!(
             ids(&catalog.asked()[0]),
             [
-                broken_usb.id.0.as_str(),
                 gpu.id.0.as_str(),
                 audio.id.0.as_str(),
                 windows_audio.id.0.as_str(),
@@ -2009,17 +2031,48 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn progress_counts_device_lookups_from_zero_to_all() {
+        let devices = vec![missing(r"PCI\A\1"), missing(r"PCI\B\1")];
+        let wu = Arc::new(Fake::new(SourceId::WindowsUpdate));
+        let store = Arc::new(Fake::new(SourceId::DriverStore));
+        let (sink, events) = recorder();
+        SearchState::new()
+            .run(input(devices, vec![wu, store]), sink)
+            .await
+            .unwrap();
+        let progress: Vec<SearchProgress> = events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|e| match e {
+                SearchEvent::Progress(p) => Some(*p),
+                _ => None,
+            })
+            .collect();
+        // Two sources, two devices each.
+        assert_eq!(
+            progress.first(),
+            Some(&SearchProgress { done: 0, total: 4 })
+        );
+        assert_eq!(progress.last(), Some(&SearchProgress { done: 4, total: 4 }));
+        assert!(
+            progress.windows(2).all(|w| w[0].done <= w[1].done),
+            "{progress:?}"
+        );
+    }
+
     #[test]
     fn a_detailed_check_gives_the_network_sources_the_longer_budget() {
         let config = SearchConfig::default();
         let catalog = SourceId::MicrosoftUpdateCatalog;
         assert_eq!(
             config.budget_for(catalog, SearchDepth::Quick),
-            Duration::from_secs(120)
+            Duration::from_secs(300)
         );
         assert_eq!(
             config.budget_for(catalog, SearchDepth::Detailed),
-            Duration::from_secs(600)
+            Duration::from_secs(1800)
         );
         for depth in [SearchDepth::Quick, SearchDepth::Detailed] {
             assert_eq!(

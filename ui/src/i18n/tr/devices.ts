@@ -13,6 +13,7 @@ export const devices = {
   clearFilter: "Filtreyi temizle",
   showDisconnected: "Bağlı olmayan cihazları göster",
   showHidden: "Gizli cihazları göster",
+  showLeftOut: "Arama dışı cihazları göster",
   selected: (n: number) => `${formatCount(n)} seçili`,
   clearSelection: "Temizle",
   selectable: (n: number) => `${formatCount(n)} cihaz için kurulabilir güncelleme var`,

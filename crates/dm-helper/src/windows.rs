@@ -426,17 +426,22 @@ mod tests {
     use crate::datadir::{self, Kind, State};
 
     /// Live, read-only: this PC's ProgramData data folder state can be read (it may be
-    /// missing on a development PC). Nothing is created or deleted.
+    /// missing on a development PC, or admin-only once the MSI is installed). Nothing is
+    /// created or deleted.
     #[test]
     fn the_data_folder_state_reads() {
         let program_data =
             known::known_folder(known::KnownFolder::ProgramData).expect("ProgramData");
         let layout = datadir::Layout::under(&program_data);
-        let state = datadir::check(&WindowsDataFs, &layout.root, Kind::Dir).expect("state");
-        assert!(matches!(
-            state,
-            State::Missing | State::Safe | State::Unsafe(_)
-        ));
+        match datadir::check(&WindowsDataFs, &layout.root, Kind::Dir) {
+            Ok(state) => assert!(matches!(
+                state,
+                State::Missing | State::Safe | State::Unsafe(_)
+            )),
+            // Once the MSI has made the folder admin-only, an unelevated test cannot open it
+            // (ERROR_ACCESS_DENIED); the helper runs elevated.
+            Err(e) => assert!(e.to_string().contains("0x00000005"), "state: {e}"),
+        }
         // System32 passes the same checks as an admin-only folder.
         let sys = known::system_directory().expect("system32");
         let facts = WindowsDataFs.facts(&sys).expect("facts").expect("exists");

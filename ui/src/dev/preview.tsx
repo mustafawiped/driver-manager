@@ -277,6 +277,8 @@ let log: LogRecord[] = [];
 const plans = new Map<string, InstallPlan>();
 /** The running job: one at a time, and cancel_job sets its flag. */
 let running: { jobId: string | null; cancelled: boolean } | null = null;
+/** Stops the running preview search early; `null` when none runs. */
+let stopSearch: (() => void) | null = null;
 /** The assistant: whether a key is stored (never the key), the turns, the reply being written. */
 let assistantKey = ASSISTANT_READY.includes(state);
 let assistantTurns = 0;
@@ -393,6 +395,13 @@ mockIPC(async (cmd, payload) => {
     case "open_link":
       await wait(30);
       return null;
+    case "cancel_search": {
+      const stop = stopSearch;
+      if (stop === null) return false;
+      await wait(400);
+      stop();
+      return true;
+    }
     case "search_updates": {
       if (!settings.privacyNoticeAccepted) throw invalidInput("İlk aramadan önce gizlilik bildirimini kabul edin.");
       if (running !== null) throw busy();
@@ -402,15 +411,33 @@ mockIPC(async (cmd, payload) => {
       const scenario = SCENARIOS[state] ?? "complete";
       const enabled = (id: string) => settings.sources.some((s) => s.id === id && s.enabled);
       const plan = planSearch(views, request, scenario, enabled);
-      plan.events.forEach(({ at, event }, index) => {
+      // Progress: the share of the plan's events sent so far.
+      const total = plan.events.length;
+      const progress = (done: number): SearchEvent => ({ kind: "progress", data: { done, total } });
+      channel.onmessage(progress(0));
+      const timers = plan.events.map(({ at, event }, index) =>
         window.setTimeout(() => {
           if (event.kind === "deviceUpdated") {
             results.set(event.data.deviceId, { update: event.data, extras: plan.extrasAfter(index, event.data.deviceId) });
           }
           channel.onmessage(event);
-        }, at);
+          channel.onmessage(progress(index + 1));
+        }, at),
+      );
+      const stopped = await new Promise<boolean>((resolve) => {
+        const done = window.setTimeout(() => resolve(false), plan.durationMs + 40);
+        stopSearch = () => {
+          window.clearTimeout(done);
+          resolve(true);
+        };
       });
-      await wait(plan.durationMs + 40);
+      stopSearch = null;
+      if (stopped) {
+        for (const t of timers) window.clearTimeout(t);
+        // The sources that had not finished report "cancelled", as the app's do.
+        const sources = plan.summary.sources.map((s) => ({ ...s, stopped: "cancelled" as const }));
+        return { sources, devices: [...results.values()].map((r) => r.update) };
+      }
       if (plan.error !== null) throw plan.error;
       const last = plan.events.length;
       for (const update of plan.summary.devices) {

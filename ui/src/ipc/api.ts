@@ -75,6 +75,8 @@ export const api = {
   listSources: () => invoke<SourceInfo[]>("list_sources"),
   searchUpdates: (request: SearchRequest, onEvent: (e: SearchEvent) => void) =>
     invoke<SearchSummary>("search_updates", { request, onEvent: channel(onEvent) }),
+  /** Stops the running search; it still returns its summary. `false` when none ran. */
+  cancelSearch: () => invoke<boolean>("cancel_search"),
   planInstall: (request: PlanRequest) => invoke<InstallPlan>("plan_install", { request }),
   planRollback: (request: RollbackRequest) => invoke<InstallPlan>("plan_rollback", { request }),
   planDeleteBackup: (historyId: HistoryId) => invoke<InstallPlan>("plan_delete_backup", { historyId }),

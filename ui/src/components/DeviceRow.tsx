@@ -6,7 +6,7 @@ import { tr } from "../i18n";
 import { deviceConditions } from "../lib/conditions";
 import { displayName, splitNameSuffix } from "../lib/devices";
 import { cx } from "../lib/cx";
-import { CHECK_META, DRIVER_WARNING_META, WINDOWS_UPDATE_ONLY, bestIsWindowsUpdateOnly } from "../lib/search";
+import { CHECK_META, DRIVER_WARNING_META, WINDOWS_UPDATE_ONLY, bestIsWindowsUpdateOnly, leftOutReason } from "../lib/search";
 import { driverOrigin } from "../lib/status";
 import { shortProviderName } from "../lib/vendors";
 import { ConditionIcon, conditionTone } from "./ConditionMarker";
@@ -85,7 +85,9 @@ export const DeviceRow = memo(function DeviceRow({
   const badge = view.status === "unknown" && !searched ? null : view.status;
   // An "Unknown" badge says why it is unknown (CHECK_META's row label); other
   // badges keep their words and the check state goes on the meta line.
-  const check = view.status === "noDriverNeeded" ? null : CHECK_META[view.check].label;
+  // A device left out of the search says so, with the reason in its tooltip, even when its
+  // badge already says it needs no driver.
+  const check = view.status === "noDriverNeeded" && view.check !== "leftOut" ? null : CHECK_META[view.check].label;
   const checkOnBadge = check !== null && view.status === "unknown";
   const windowsUpdateOnly = bestIsWindowsUpdateOnly(view);
 
@@ -143,7 +145,11 @@ export const DeviceRow = memo(function DeviceRow({
                 {condition.label}
               </span>
             ))}
-            {check === null || checkOnBadge ? null : <span className="row-check-state">{check}</span>}
+            {check === null || checkOnBadge ? null : (
+              <span className="row-check-state" title={view.check === "leftOut" ? leftOutReason(view) : undefined}>
+                {check}
+              </span>
+            )}
             {windowsUpdateOnly ? <span className="row-note">{WINDOWS_UPDATE_ONLY}</span> : null}
             {/* D29: a note, not an alarm; the full sentence is in the tooltip and the detail. */}
             {view.driverWarnings.map((w) => (

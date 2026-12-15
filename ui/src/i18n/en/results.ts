@@ -18,6 +18,13 @@ export const results = {
     leftOut: "Not searched",
     leftOutDetail:
       "Left out of the search: it needs no driver, is a software device, or none of the enabled sources covers it.",
+    leftOutWhy: {
+      root: "A virtual device Windows creates itself; it has no driver from a manufacturer.",
+      software: "A software device Windows creates; its driver comes with Windows and is updated through Windows Update.",
+      hid: "An input (HID) device such as a keyboard, mouse or touchpad; Windows' own driver is enough and manufacturers publish no separate driver.",
+      noDriverNeeded: "This device needs no driver; Windows runs it without one.",
+      noSource: "None of the enabled sources covers this device. You can turn on other sources in Settings.",
+    },
     partial: "Partly checked",
     partialDetail: "Not every source finished for this device, so this is not a final answer.",
     completeDetail: "Every source planned for this device finished.",

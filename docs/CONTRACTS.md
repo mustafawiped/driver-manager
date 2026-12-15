@@ -3291,11 +3291,11 @@ pub struct SearchRequest {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum SearchDepth {
-    /// Network sources ask only for often updated devices and devices with a problem or
-    /// no driver, in the network budget (2 minutes).
+    /// Network sources ask only for devices in the often updated classes, in the network
+    /// budget (5 minutes).
     #[default]
     Quick,
-    /// Network sources ask for every searched device, in the detailed budget (10 minutes).
+    /// Network sources ask for every searched device, in the detailed budget (30 minutes).
     Detailed,
 }
 
@@ -3369,6 +3369,19 @@ pub enum SearchEvent {
     SourceStarted(SourceId),
     SourceFinished(SourceReport),
     DeviceUpdated(DeviceUpdate),
+    /// How far the search is, sent at its start and whenever a source finishes a device
+    /// or finishes as a whole.
+    Progress(SearchProgress),
+}
+
+/// Device lookups done out of all planned ones, over every source of the search. A
+/// source that finishes (or stops) counts all of its devices as done.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SearchProgress {
+    pub done: u32,
+    pub total: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -3706,6 +3719,7 @@ in JS (Tauri converts them).
 | `get_device_detail` | `device_id: DeviceId` | `DeviceDetail` | none | 2 |
 | `list_sources` | none | `Vec<SourceInfo>` | none | 3 |
 | `search_updates` | `request: SearchRequest`, `on_event: Channel<SearchEvent>` | `SearchSummary` | network reads to allow-listed hosts | 3 |
+| `cancel_search` | none | `bool` (a search was running) | stops the running search; its summary still arrives | 3 |
 | `plan_install` | `request: PlanRequest` | `InstallPlan` | none; also the dry-run preview | 4 |
 | `plan_rollback` | `request: RollbackRequest` | `InstallPlan` | none | 4 |
 | `plan_delete_backup` | `history_id: HistoryId` | `InstallPlan` | none; `execute_plan` runs the plan, and the helper deletes the backup | 5 |
@@ -3783,7 +3797,7 @@ Rust signatures (the bodies land in the phases above):
 ```
 
 Registration in `lib.rs`. The `src-tauri/build.rs` command list
-(ARCHITECTURE.md 14.2) names the same 18 commands:
+(ARCHITECTURE.md 14.2) names the same 19 commands:
 
 ```rust
 // src-tauri/src/lib.rs (excerpt)
@@ -3794,6 +3808,7 @@ tauri::Builder::default()
         commands::get_device_detail,
         commands::list_sources,
         commands::search_updates,
+        commands::cancel_search,
         commands::plan_install,
         commands::plan_rollback,
         commands::plan_delete_backup,

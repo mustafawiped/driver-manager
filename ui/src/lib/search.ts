@@ -47,6 +47,22 @@ export const CHECK_META: Readonly<Record<CheckState, CheckMeta>> = {
   complete: { label: null, detail: T.check.completeDetail },
 };
 
+/** Why a device was left out of the search (ARCHITECTURE.md 17, D17, D37). */
+export function leftOutReason(view: DeviceView): string {
+  const why = T.check.leftOutWhy;
+  const enumerator = view.device.id.split("\\")[0]?.toUpperCase();
+  if (enumerator === "ROOT") return why.root;
+  if (enumerator === "SWD") return why.software;
+  if (enumerator === "HID") return why.hid;
+  if (view.status === "noDriverNeeded") return why.noDriverNeeded;
+  return why.noSource;
+}
+
+/** The detail sentence for a device's check state; a left-out device says why. */
+export function checkDetail(view: DeviceView): string {
+  return view.check === "leftOut" ? leftOutReason(view) : CHECK_META[view.check].detail;
+}
+
 /** Applies one streamed result to a device row. */
 export function applyUpdate(view: DeviceView, update: DeviceUpdate): DeviceView {
   return {

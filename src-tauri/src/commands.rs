@@ -295,6 +295,14 @@ pub async fn execute_plan(
         .await
 }
 
+/// `cancel_search`: stops the running update search. Its sources stop at their next
+/// budget check and keep what they found; `search_updates` still returns the summary.
+/// Returns whether a search was running.
+#[tauri::command]
+pub async fn cancel_search(state: State<'_, AppState>) -> Result<bool, AppError> {
+    Ok(state.search.cancel())
+}
+
 /// `cancel_job`: stops the running job before its next irreversible step.
 #[tauri::command]
 pub async fn cancel_job(state: State<'_, AppState>, job_id: JobId) -> Result<(), AppError> {

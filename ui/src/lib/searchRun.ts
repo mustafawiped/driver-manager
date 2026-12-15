@@ -4,6 +4,7 @@ import type { AppError } from "../bindings/AppError";
 import type { DeviceId } from "../bindings/DeviceId";
 import type { DeviceUpdate } from "../bindings/DeviceUpdate";
 import type { SearchEvent } from "../bindings/SearchEvent";
+import type { SearchProgress } from "../bindings/SearchProgress";
 import type { SearchSummary } from "../bindings/SearchSummary";
 import type { SourceId } from "../bindings/SourceId";
 import type { SourceReport } from "../bindings/SourceReport";
@@ -32,6 +33,10 @@ export interface SearchRun {
   /** Devices this run has a result for that is more than "not checked yet". */
   reached: ReadonlySet<DeviceId>;
   error: AppError | null;
+  /** The latest `Progress` event; `null` before the first. */
+  progress: SearchProgress | null;
+  /** "Stop" was pressed: the sources are stopping and the summary is on its way. */
+  stopping: boolean;
 }
 
 export interface SearchState {
@@ -50,6 +55,8 @@ export type SearchAction =
   | { type: "finished"; id: number; summary: SearchSummary; at: number }
   | { type: "failed"; id: number; error: AppError; at: number }
   | { type: "dismiss" }
+  /** "Stop" was pressed for search `id`. */
+  | { type: "stopping"; id: number }
   /** A new scan: device results belong to the old inventory. */
   | { type: "reset" }
   /**
@@ -84,6 +91,8 @@ export function searchReducer(state: SearchState, action: SearchAction): SearchS
           sources: [],
           reached: new Set(),
           error: null,
+          progress: null,
+          stopping: false,
         },
       };
     case "event": {
@@ -98,6 +107,8 @@ export function searchReducer(state: SearchState, action: SearchAction): SearchS
           return { ...state, run: { ...run, sources: finishSource(run.sources, event.data) } };
         case "deviceUpdated":
           return withUpdate(state, run, event.data);
+        case "progress":
+          return { ...state, run: { ...run, progress: event.data } };
       }
       return state;
     }
@@ -118,6 +129,11 @@ export function searchReducer(state: SearchState, action: SearchAction): SearchS
       const run = state.run;
       if (run === null || run.id !== action.id) return state;
       return { ...state, run: { ...run, phase: "failed", error: action.error, finishedAt: action.at } };
+    }
+    case "stopping": {
+      const run = state.run;
+      if (run === null || run.id !== action.id || run.phase !== "running") return state;
+      return { ...state, run: { ...run, stopping: true } };
     }
     case "dismiss":
       return state.run === null || state.run.phase === "running" ? state : { ...state, dismissed: true };
@@ -204,6 +220,22 @@ export function runSummary(run: SearchRun, names: (id: SourceId) => string): str
   const short = run.sources.filter((s) => sourceState(s, run.phase) !== "done").map((s) => names(s.id));
   const finished = done.length === 0 ? "" : tr.search.finishedNames(joinNames(done));
   return `${took}${finished}${tr.search.shortNames(joinNames(short))}`;
+}
+
+/**
+ * How far the run is, 0 to 100: device lookups done out of all planned, over every source.
+ * An ended run is at 100; a run without a `Progress` event yet, at 0.
+ */
+export function runPercent(run: SearchRun): number {
+  if (run.phase !== "running") return 100;
+  const p = run.progress;
+  if (p === null || p.total === 0) return 0;
+  return Math.min(100, Math.floor((p.done * 100) / p.total));
+}
+
+/** Whether the run was stopped with "Stop" (every unfinished source reports "cancelled"). */
+export function runStopped(run: SearchRun): boolean {
+  return run.phase === "finished" && run.sources.some((s) => s.report?.stopped === "cancelled");
 }
 
 /** What the live region says when a source finishes, so progress is heard, not only seen. */

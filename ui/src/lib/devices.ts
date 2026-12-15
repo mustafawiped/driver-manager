@@ -3,7 +3,7 @@ import type { Device } from "../bindings/Device";
 import type { DeviceCategory } from "../bindings/DeviceCategory";
 import type { DeviceView } from "../bindings/DeviceView";
 import { CONDITION_LABELS, describeProblem, deviceConditions, isFailingDriver } from "./conditions";
-import { CHECK_META, DRIVER_WARNING_META, WINDOWS_UPDATE_ONLY, bestIsWindowsUpdateOnly } from "./search";
+import { CHECK_META, DRIVER_WARNING_META, WINDOWS_UPDATE_ONLY, bestIsWindowsUpdateOnly, checkDetail } from "./search";
 import { STATUS_META, driverOrigin, signatureLabel } from "./status";
 import { tr } from "../i18n";
 
@@ -67,8 +67,13 @@ export function splitNameSuffix(name: string): { head: string; tail: string | nu
  * Device Manager. Disconnected devices come from the scan only when asked, so a hidden,
  * disconnected device follows both switches.
  */
-export function listedViews(views: readonly DeviceView[], showHidden: boolean): readonly DeviceView[] {
-  return showHidden ? views : views.filter((v) => !v.device.state.hidden);
+export function listedViews(
+  views: readonly DeviceView[],
+  showHidden: boolean,
+  showLeftOut = true,
+): readonly DeviceView[] {
+  if (showHidden && showLeftOut) return views;
+  return views.filter((v) => (showHidden || !v.device.state.hidden) && (showLeftOut || v.check !== "leftOut"));
 }
 
 function byName(a: DeviceView, b: DeviceView): number {
@@ -327,7 +332,7 @@ export function statusNote(view: DeviceView, touchpad = false): string | null {
     case "unknown": {
       // Unknown after a complete check: only to-be-confirmed candidates (10.6).
       if (view.check === "complete") return t.noteToConfirm;
-      if (view.check !== "notSearched") return CHECK_META[view.check].detail;
+      if (view.check !== "notSearched") return checkDetail(view);
       const className = view.device.className?.toLowerCase();
       // D17 would call an in-box keyboard or mouse "No driver needed", but not on a touchpad.
       if (touchpad && (className === "mouse" || className === "keyboard") && (view.device.driver?.inbox ?? null) !== null) {

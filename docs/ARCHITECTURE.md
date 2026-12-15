@@ -2231,7 +2231,7 @@ not in `%windir%\INF` before the installer started.
 ### 14.1 Commands
 
 The command list, arguments, return types and TypeScript client are in
-CONTRACTS.md section 18. There are 18 commands. They live in
+CONTRACTS.md section 18. There are 19 commands. They live in
 `src-tauri/src/commands.rs` as `pub async fn`, because Tauri requires `pub`
 for commands defined outside `lib.rs`, and `lib.rs` registers them (14.2).
 All take only IDs and small option structs, and return
@@ -2271,7 +2271,7 @@ fn main() {
 ```
 
 ```rust
-// src-tauri/src/lib.rs (registration; same 18 commands as above)
+// src-tauri/src/lib.rs (registration; same 19 commands as above)
 .invoke_handler(tauri::generate_handler![
     commands::get_system_info,
     commands::scan_devices,
@@ -2294,7 +2294,7 @@ fn main() {
 ])
 ```
 
-Only the last `invoke_handler` call takes effect, so all 18 commands are in
+Only the last `invoke_handler` call takes effect, so all 19 commands are in
 one list.
 
 Each phase registers only the commands it implements, in `build.rs`,
@@ -2471,8 +2471,8 @@ mutex because a running job is awaited.
 - Sources run concurrently, each with its own time budget (`Budget`: a
   deadline and the search's cancel flag, D37) instead of a fixed timeout. The
   WUA budget comes from measurement (the prototype's search took 38 s), not
-  from a fixed 5 minutes; the network sources get 2 minutes in a Quick check
-  and 10 minutes in a Detailed check (`SearchDepth`). A
+  from a fixed 5 minutes (it gets 5 minutes); the network sources get 5 minutes
+  in a Quick check and 30 minutes in a Detailed check (`SearchDepth`). A
   source works through its devices in priority order and keeps what it
   delivered when its budget runs out. Catalog requests run one at a time by
   default (`Settings::catalog_concurrency`, 2 as an opt-in, D22).
@@ -2486,13 +2486,23 @@ mutex because a running job is awaited.
 - Quick and Detailed checks (`SearchRequest::depth`). The header offers both;
   a Quick check is the default. In a Quick check the Catalog and the other
   network sources (not Windows Update, which answers for the whole PC in one
-  query) ask only for devices with a problem code or no driver, and for devices
-  in the often updated classes above that are not on a generic driver; a System
-  device counts only with a vendor's `oem<N>.inf` driver (chipset, management
-  engine, Thunderbolt). Firmware and every other class wait for the Detailed
-  check, which asks the network sources for every searched device, generic
-  drivers included. The local sources cover the same devices in both. "Search
-  deeper" for one device covers it whatever the depth.
+  query) ask only for devices in the often updated classes above: on a driver
+  of their own, or with a problem code or no driver; a System device counts only
+  with a vendor's `oem<N>.inf` driver (chipset, management engine,
+  Thunderbolt) or none. Firmware, other classes and other devices with a
+  problem wait for the Detailed check (they still get Windows Update and the
+  local sources), which asks the network sources for every searched device,
+  generic drivers included. The local sources cover the same devices in both.
+  "Search deeper" for one device covers it whatever the depth.
+- The user can stop a search (`cancel_search`): every source stops at its next
+  budget check and keeps what it found, and `search_updates` still returns the
+  summary, with the unfinished sources stopped as `Cancelled`. The strip then
+  offers to start the same search again. `SearchEvent::Progress` carries device
+  lookups done out of all planned, over every source; the strip shows it as a
+  percentage and a bar.
+- The Catalog answers a query with braces (`UEFI\RES_{GUID}`,
+  `BTHENUM\{GUID}_...`) with its search header and no results part; the parser
+  reads that as no results, not as a changed format.
 - Downloads in a job run at most 2 at once.
 - One job at a time. Scans and searches return `Busy` while a job installs,
   because the inventory is changing.

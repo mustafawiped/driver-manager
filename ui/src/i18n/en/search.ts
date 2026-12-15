@@ -18,6 +18,12 @@ export const search = {
   waiting: "Waiting for the first results. Nothing is downloaded or installed.",
   soFar: (n: number) => `Results so far for ${count(n, "device")}. Nothing is downloaded or installed.`,
   showReport: "Show report",
+  stop: "Stop",
+  stopping: "Stopping…",
+  restart: "Start again",
+  titleStopped: "Search stopped",
+  percent: (n: number) => `${n}%`,
+  progressLabel: "Search progress",
   closeSummary: "Close the search summary",
 
   // One source's state.

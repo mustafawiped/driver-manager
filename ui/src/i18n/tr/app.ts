@@ -46,8 +46,8 @@ export const app = {
   searching: "Aranıyor…",
   quickCheck: "Hızlı kontrol",
   quickCheckTitle:
-    "Sık güncellenen cihazlara (ekran kartı, ses, ağ, Bluetooth, kamera, üretici sistem sürücüleri) ve sorunlu cihazlara bakar; yaklaşık 2 dakika. Hiçbir şey indirilmez veya kurulmaz.",
+    "Yalnızca sık güncellenen cihazlara bakar (ekran kartı, ses, ağ, Bluetooth, kamera, üretici sistem sürücüleri); en çok 5 dakika. Hiçbir şey indirilmez veya kurulmaz.",
   detailedCheck: "Detaylı kontrol",
   detailedCheckTitle:
-    "Her cihaza, Windows'un genel sürücüsünü kullananlara da bakar; 10 dakikaya kadar sürebilir. Hiçbir şey indirilmez veya kurulmaz.",
+    "Her cihaza, Windows'un genel sürücüsünü kullananlara da bakar; 30 dakikaya kadar sürebilir. Hiçbir şey indirilmez veya kurulmaz.",
 } as const;

@@ -287,6 +287,14 @@ pub fn parse_search(html: &str) -> Result<SearchPage, ParseError> {
                 "both a result table and a no-results text",
             ));
         }
+        // A query with braces (`UEFI\RES_{GUID}`, `BTHENUM\{GUID}_...`) gets the search
+        // header with the query and nothing under it: the Catalog found nothing for it.
+        (None, None) if doc.by_id("ctl00_catalogBody_searchString").is_some() => {
+            return Ok(SearchPage {
+                count: None,
+                rows: Vec::new(),
+            });
+        }
         (None, None) => {
             return Err(ParseError::format(
                 CONTEXT,
@@ -604,6 +612,19 @@ pub fn parse_download(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::fixture;
+
+    /// The Catalog answers a query with braces with its search header and no results
+    /// part; that is an empty answer, not a changed format.
+    #[test]
+    fn a_query_with_braces_finds_nothing_without_failing() {
+        let page = parse_search(&fixture("search_braces_header_only.html")).unwrap();
+        assert_eq!(page.count, None);
+        assert!(page.rows.is_empty());
+        // A page with neither the header nor a results part is still a changed format.
+        let err = parse_search("<html><body><p>Something else</p></body></html>").unwrap_err();
+        assert!(matches!(err, ParseError::Format { .. }), "{err:?}");
+    }
 
     #[test]
     fn products_split_on_comma_and_one_space_only() {

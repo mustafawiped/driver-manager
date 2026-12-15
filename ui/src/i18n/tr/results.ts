@@ -11,6 +11,13 @@ export const results = {
     leftOut: "Arama dışı",
     leftOutDetail:
       "Aramanın dışında bırakıldı: sürücü gerektirmiyor, bir yazılım cihazı ya da açık kaynakların hiçbiri onu kapsamıyor.",
+    leftOutWhy: {
+      root: "Windows'un kendi oluşturduğu sanal bir cihaz; üreticiden sürücüsü olmaz.",
+      software: "Windows'un oluşturduğu bir yazılım cihazı; sürücüsü Windows ile gelir ve güncellemesi Windows Update'ten gelir.",
+      hid: "Klavye, fare, dokunmatik yüzey gibi bir giriş (HID) cihazı; Windows'un kendi sürücüsü yeterlidir, üreticiler ayrı sürücü yayımlamaz.",
+      noDriverNeeded: "Bu cihaz sürücü gerektirmiyor; Windows onu sürücüsüz çalıştırır.",
+      noSource: "Açık kaynakların hiçbiri bu cihazı kapsamıyor. Kapalı kaynakları Ayarlar'dan açabilirsiniz.",
+    },
     partial: "Kısmen denetlendi",
     partialDetail: "Bu cihaz için her kaynak işini bitirmedi; bu yüzden bu kesin bir yanıt değil.",
     completeDetail: "Bu cihaz için planlanan her kaynak işini bitirdi.",

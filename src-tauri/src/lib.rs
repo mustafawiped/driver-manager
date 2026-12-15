@@ -167,6 +167,7 @@ pub fn run() {
             commands::get_device_detail,
             commands::list_sources,
             commands::search_updates,
+            commands::cancel_search,
             commands::plan_install,
             commands::plan_rollback,
             commands::plan_delete_backup,

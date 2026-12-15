@@ -14,6 +14,7 @@ export const devices = {
   clearFilter: "Clear filter",
   showDisconnected: "Show disconnected devices",
   showHidden: "Show hidden devices",
+  showLeftOut: "Show devices left out of the search",
   selected: (n: number) => `${formatCount(n)} selected`,
   clearSelection: "Clear",
   selectable: (n: number) => `Installable updates for ${count(n, "device")}`,

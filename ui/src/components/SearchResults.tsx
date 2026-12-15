@@ -37,6 +37,7 @@ import { formatDriverDate } from "../lib/format";
 import {
   CERTAINTY_TEXT,
   CHECK_META,
+  checkDetail,
   COVERAGE_META,
   ID_LEVEL_LABELS,
   NOT_APPLICABLE_TEXT,
@@ -157,7 +158,7 @@ export function SearchResults({ view, actions, detail, names, deeperBlocked, dee
             <p className="empty-note results-none">
               {view.check === "complete" || view.check === "partial"
                 ? tr.results.noOther
-                : CHECK_META[view.check].detail}
+                : checkDetail(view)}
             </p>
           ) : null}
 

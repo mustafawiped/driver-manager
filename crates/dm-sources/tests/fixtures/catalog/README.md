@@ -13,6 +13,7 @@ Realtek network chip, a version string, or a made-up ID; no personal data.
 | search_l1_subsys_rev.html | q=PCI\VEN_10EC&DEV_8168&SUBSYS_13B91462&REV_15 (15 results, one page) |
 | search_version_282_results.html | q=1168.26.50.2025 (282 results, page 1) |
 | search_no_results.html | q=PCI\VEN_FFFF&DEV_0001&SUBSYS_00000000 (no results) |
+| search_braces_header_only.html | q=UEFI\RES_{82aa3baa-3c2f-48a4-a942-508b85d567fd}: a query with braces gets the search header and neither a result table nor the no-results text (2026-12-15) |
 | details_realtek_10.79.50.1003.html | ScopedViewInline.aspx?updateid=55e4c288-1590-4fed-b4c1-248ebd64da45 |
 | details_realtek_net_10.71.312.2024_version_na_in_list.html | ScopedViewInline.aspx for a row whose list version is "n/a" |
 | download_realtek_10.79.50.1003.html | POST DownloadDialog.aspx for 55e4c288-...; HTTP 200 with files[0].url, digest, sha256 |

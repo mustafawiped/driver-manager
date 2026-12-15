@@ -136,6 +136,8 @@ export function App() {
   const [includeNotPresent, setIncludeNotPresent] = useState(false);
   // Like Device Manager, hidden devices (DN_NO_SHOW_IN_DM) are left out until asked for.
   const [showHidden, setShowHidden] = useState(false);
+  // Devices a search left out (D37) are off the list unless asked for.
+  const [showLeftOut, setShowLeftOut] = useState(false);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [page, setPage] = useState<Page>("main");
   const [detail, setDetail] = useState<DetailResult | null>(null);
@@ -295,9 +297,9 @@ export function App() {
   const listedScan = useMemo<Remote<InventorySnapshot>>(
     () =>
       scan.state === "ready" && merged !== null
-        ? { state: "ready", value: { ...scan.value, devices: [...listedViews(merged, showHidden)] } }
+        ? { state: "ready", value: { ...scan.value, devices: [...listedViews(merged, showHidden, showLeftOut)] } }
         : scan,
-    [scan, merged, showHidden],
+    [scan, merged, showHidden, showLeftOut],
   );
   const hiddenCount =
     merged === null || listedScan.state !== "ready" ? 0 : merged.length - listedScan.value.devices.length;
@@ -384,6 +386,14 @@ export function App() {
     },
     [announce],
   );
+
+  /** "Stop": the sources stop and keep what they found; the summary still arrives. */
+  const stopSearch = useCallback(() => {
+    const id = searchToken.current;
+    dispatch({ type: "stopping", id });
+    // A cancel that fails leaves the search running to its end, which the strip shows.
+    api.cancelSearch().catch(() => undefined);
+  }, []);
 
   // The end of a search is announced once, in the words the strip shows.
   const announcedEnd = useRef(0);
@@ -978,6 +988,9 @@ export function App() {
               deviceName={runDevice}
               onShowReport={showOverview}
               onDismiss={() => dispatch({ type: "dismiss" })}
+              onStop={stopSearch}
+              onRestart={() => requestSearch(run.scope)}
+              restartBlocked={searchBlocked}
             />
           )}
         </div>
@@ -991,6 +1004,8 @@ export function App() {
             onIncludeNotPresentChange={changeIncludeNotPresent}
             showHidden={showHidden}
             onShowHiddenChange={changeShowHidden}
+            showLeftOut={showLeftOut}
+            onShowLeftOutChange={setShowLeftOut}
             hiddenCount={hiddenCount}
             selectedId={page === "main" ? selectedId : null}
             onSelect={selectFromList}

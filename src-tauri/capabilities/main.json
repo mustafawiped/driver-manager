@@ -8,6 +8,7 @@
     "allow-get-device-detail",
     "allow-list-sources",
     "allow-search-updates",
+    "allow-cancel-search",
     "allow-plan-install",
     "allow-plan-rollback",
     "allow-plan-delete-backup",

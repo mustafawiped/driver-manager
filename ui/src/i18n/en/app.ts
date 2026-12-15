@@ -46,8 +46,8 @@ export const app = {
   searching: "Searching…",
   quickCheck: "Quick check",
   quickCheckTitle:
-    "Looks at often updated devices (graphics, audio, network, Bluetooth, camera, vendor system drivers) and devices with a problem; about 2 minutes. Nothing is downloaded or installed.",
+    "Looks only at often updated devices (graphics, audio, network, Bluetooth, camera, vendor system drivers); up to 5 minutes. Nothing is downloaded or installed.",
   detailedCheck: "Detailed check",
   detailedCheckTitle:
-    "Looks at every device, those on Windows' generic drivers too; can take up to 10 minutes. Nothing is downloaded or installed.",
+    "Looks at every device, those on Windows' generic drivers too; can take up to 30 minutes. Nothing is downloaded or installed.",
 } as const;

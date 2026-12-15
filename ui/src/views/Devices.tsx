@@ -53,6 +53,9 @@ interface DevicesProps {
   onIncludeNotPresentChange(value: boolean): void;
   showHidden: boolean;
   onShowHiddenChange(value: boolean): void;
+  /** Devices the last search left out are listed too. */
+  showLeftOut: boolean;
+  onShowLeftOutChange(value: boolean): void;
   /** Devices of the scan that the list leaves out because they are hidden. */
   hiddenCount: number;
   selectedId: DeviceId | null;
@@ -100,6 +103,8 @@ export function Devices({
   onIncludeNotPresentChange,
   showHidden,
   onShowHiddenChange,
+  showLeftOut,
+  onShowLeftOutChange,
   hiddenCount,
   selectedId,
   onSelect,
@@ -114,7 +119,8 @@ export function Devices({
 }: DevicesProps) {
   const views = scan.state === "ready" ? scan.value.devices : NO_VIEWS;
   const [query, setQuery] = useState("");
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(NO_KEYS);
+  // Groups start collapsed; this holds the ones the user opened.
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(NO_KEYS);
   // While a filter is active, groups collapse separately and start open for each new query.
   const [filterCollapsed, setFilterCollapsed] = useState<{ query: string; keys: ReadonlySet<string> }>({
     query: "",
@@ -135,9 +141,13 @@ export function Devices({
   const headerElements = useRef(new Map<string, HTMLButtonElement>()).current;
 
   const filtering = query.trim() !== "";
+  const groups = useMemo(() => groupDevices(views), [views]);
+  const collapsed = useMemo(
+    () => new Set(groups.map((g) => g.key).filter((k) => !expanded.has(k))),
+    [groups, expanded],
+  );
   const collapsedKeys = filtering ? (filterCollapsed.query === query ? filterCollapsed.keys : NO_KEYS) : collapsed;
 
-  const groups = useMemo(() => groupDevices(views), [views]);
   const shown = useMemo(() => filterGroups(groups, query), [groups, query]);
   const searched = useMemo(() => searchHasRun(views), [views]);
   // The checkbox column exists only when some row can be selected for installation.
@@ -189,7 +199,7 @@ export function Devices({
       if (filtering) {
         setFilterCollapsed((prev) => ({ query, keys: toggled(prev.query === query ? prev.keys : NO_KEYS, key) }));
       } else {
-        setCollapsed((prev) => toggled(prev, key));
+        setExpanded((prev) => toggled(prev, key));
       }
     },
     [filtering, query],
@@ -260,7 +270,7 @@ export function Devices({
     if (filtering && !matchesFilter(view, query)) setQuery("");
     const key = groupOf.get(id);
     if (key !== undefined) {
-      setCollapsed((prev) => without(prev, key));
+      setExpanded((prev) => (prev.has(key) ? prev : new Set(prev).add(key)));
       setFilterCollapsed((prev) => ({ query: prev.query, keys: without(prev.keys, key) }));
     }
     // The revealed row becomes the list's tab stop, so Shift+Tab and the arrows start there.
@@ -485,6 +495,7 @@ export function Devices({
             disabled={scanning}
           />
           <Switch checked={showHidden} onChange={onShowHiddenChange} label={tr.devices.showHidden} disabled={scanning} />
+          <Switch checked={showLeftOut} onChange={onShowLeftOutChange} label={tr.devices.showLeftOut} disabled={scanning} />
         </div>
         <p className={cx("summary", quietSummary && "is-quiet")} role="status">
           {summary}

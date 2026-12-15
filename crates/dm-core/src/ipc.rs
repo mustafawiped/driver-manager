@@ -86,12 +86,12 @@ pub struct SearchRequest {
 #[ts(export)]
 pub enum SearchDepth {
     /// The Catalog and the other network sources ask only for devices whose drivers are
-    /// often updated (graphics, audio, network, Bluetooth, camera, vendor system drivers)
-    /// and for devices with a problem or no driver, in the network budget.
+    /// often updated (graphics, audio, network, Bluetooth, camera, vendor system drivers),
+    /// in the network budget (5 minutes).
     #[default]
     Quick,
     /// The network sources ask for every searched device, generic drivers included, in
-    /// the longer detailed budget.
+    /// the longer detailed budget (30 minutes).
     Detailed,
 }
 
@@ -165,6 +165,19 @@ pub enum SearchEvent {
     SourceStarted(SourceId),
     SourceFinished(SourceReport),
     DeviceUpdated(DeviceUpdate),
+    /// How far the search is, sent at its start and whenever a source finishes a device
+    /// or finishes as a whole.
+    Progress(SearchProgress),
+}
+
+/// Device lookups done out of all planned ones, over every source of the search. A
+/// source that finishes (or stops) counts all of its devices as done.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SearchProgress {
+    pub done: u32,
+    pub total: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

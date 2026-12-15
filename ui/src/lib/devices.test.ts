@@ -302,4 +302,10 @@ describe("listedViews", () => {
     expect(listedViews(views, true)).toHaveLength(2);
     expect(inventorySummary(listedViews(views, false))[0]?.text).toBe("1 sınıfta 1 cihaz.");
   });
+
+  it("leaves devices the search left out off the list unless asked", () => {
+    const views = [view({ name: "a" }, { check: "complete" }), view({ name: "b" }, { check: "leftOut" })];
+    expect(listedViews(views, false, false).map((v) => v.device.name)).toEqual(["a"]);
+    expect(listedViews(views, false, true)).toHaveLength(2);
+  });
 });

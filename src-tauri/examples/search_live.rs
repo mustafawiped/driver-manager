@@ -88,6 +88,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "sourceFinished"
             }
             SearchEvent::DeviceUpdated(_) => "deviceUpdated",
+            SearchEvent::Progress(_) => "progress",
         };
         *counter.lock().unwrap().entry(kind).or_default() += 1;
     });

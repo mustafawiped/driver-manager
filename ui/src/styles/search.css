@@ -67,6 +67,35 @@
   font-weight: var(--weight-medium);
 }
 
+.search-strip-percent {
+  margin-left: var(--space-2);
+  color: var(--ink-2);
+  font-weight: var(--weight-regular);
+}
+
+.search-progress {
+  width: 100%;
+  height: 6px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--neutral-bg);
+  appearance: none;
+  overflow: hidden;
+}
+
+.search-progress::-webkit-progress-bar {
+  background: var(--neutral-bg);
+}
+
+.search-progress::-webkit-progress-value {
+  background: var(--ink);
+  transition: width var(--fade) var(--ease);
+}
+
+.search-progress::-moz-progress-bar {
+  background: var(--ink);
+}
+
 .search-strip-detail {
   color: var(--ink-2);
   font-size: var(--text-13);
