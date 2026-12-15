@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { NOTHING_PICKED, dropCandidates, keepListed, pickCandidate, pickRow, pickedCandidates } from "./selection";
+import {
+  NOTHING_PICKED,
+  dropCandidates,
+  keepListed,
+  pickAll,
+  pickCandidate,
+  pickRow,
+  pickableCount,
+  pickedCandidates,
+} from "./selection";
 import { view } from "./testing";
 
 const A = view({ id: "A" }, { bestCandidate: "a-best", bestCandidateInstallable: true });
@@ -34,5 +43,20 @@ describe("selection", () => {
     const picked = pickRow(pickRow(NOTHING_PICKED, A, true), B, true);
     expect([...keepListed(picked, [B]).keys()]).toEqual(["B"]);
     expect(keepListed(picked, [A, B])).toBe(picked);
+  });
+
+  it("picks every installable best candidate at once, keeping a device's own pick", () => {
+    const own = pickCandidate(NOTHING_PICKED, "B", "b-other", true);
+    const all = pickAll(own, [A, B, WU_ONLY]);
+    expect([...all].sort()).toEqual([
+      ["A", "a-best"],
+      ["B", "b-other"],
+    ]);
+    expect(pickAll(all, [A, B, WU_ONLY])).toBe(all);
+  });
+
+  it("counts the devices a select-all would pick", () => {
+    expect(pickableCount([A, B, WU_ONLY])).toBe(2);
+    expect(pickableCount([WU_ONLY])).toBe(0);
   });
 });

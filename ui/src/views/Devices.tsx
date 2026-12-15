@@ -28,6 +28,7 @@ import { cx } from "../lib/cx";
 import { filterGroups, groupDevices, inventorySummary, matchesFilter, searchHasRun } from "../lib/devices";
 import { isNavigationKey, moveFocus, navigationItems, type NavigationItem } from "../lib/navigation";
 import type { Remote } from "../lib/remote";
+import { pickableCount } from "../lib/selection";
 
 export interface DevicesHandle {
   focusFilter(): void;
@@ -61,6 +62,8 @@ interface DevicesProps {
   picked: ReadonlySet<DeviceId>;
   onPick(id: DeviceId, checked: boolean): void;
   onClearPicked(): void;
+  /** "Select all": every listed device with an installable best candidate. */
+  onPickAll(): void;
   onInstallSelected(): void;
   /** The PC is managed or read-only: the list offers no installs at all. */
   installHidden: boolean;
@@ -104,6 +107,7 @@ export function Devices({
   picked,
   onPick,
   onClearPicked,
+  onPickAll,
   onInstallSelected,
   installHidden,
   installBlocked,
@@ -142,6 +146,11 @@ export function Devices({
     [views, picked, installHidden],
   );
   const selectedCount = installHidden ? 0 : picked.size;
+  // Devices "Select all" would still add.
+  const unpickedCount = useMemo(
+    () => (installHidden ? 0 : pickableCount(views.filter((v) => !picked.has(v.device.id)))),
+    [views, picked, installHidden],
+  );
   const groupOf = useMemo(() => {
     const map = new Map<DeviceId, string>();
     for (const group of groups) for (const view of group.views) map.set(view.device.id, group.key);
@@ -491,27 +500,44 @@ export function Devices({
       >
         {body}
       </div>
-      {selectedCount === 0 ? null : (
+      {selectedCount === 0 && unpickedCount === 0 ? null : (
         <div className="list-footer">
           <p className="list-footer-text" role="status">
-            <span className="list-footer-count num">{tr.devices.selected(selectedCount)}</span>
+            <span className="list-footer-count num">
+              {selectedCount === 0 ? tr.devices.selectable(unpickedCount) : tr.devices.selected(selectedCount)}
+            </span>
           </p>
-          <button type="button" className="button" onClick={onClearPicked}>
-            {tr.devices.clearSelection}
-          </button>
-          <button
-            type="button"
-            className="button"
-            data-action="install-selected"
-            aria-disabled={installBlocked !== null || undefined}
-            title={installBlocked ?? tr.devices.installSelectedTitle}
-            onClick={() => {
-              if (installBlocked === null) onInstallSelected();
-            }}
-          >
-            <Download />
-            {tr.devices.installSelected}
-          </button>
+          {unpickedCount === 0 ? null : (
+            <button
+              type="button"
+              className="button"
+              data-action="select-all"
+              title={tr.devices.selectAllTitle}
+              onClick={onPickAll}
+            >
+              {tr.devices.selectAll(unpickedCount)}
+            </button>
+          )}
+          {selectedCount === 0 ? null : (
+            <>
+              <button type="button" className="button" onClick={onClearPicked}>
+                {tr.devices.clearSelection}
+              </button>
+              <button
+                type="button"
+                className="button"
+                data-action="install-selected"
+                aria-disabled={installBlocked !== null || undefined}
+                title={installBlocked ?? tr.devices.installSelectedTitle}
+                onClick={() => {
+                  if (installBlocked === null) onInstallSelected();
+                }}
+              >
+                <Download />
+                {tr.devices.installSelected}
+              </button>
+            </>
+          )}
         </div>
       )}
       <StatusDescriptions />

@@ -49,6 +49,7 @@ import {
   dropCandidates,
   keepListed,
   pickCandidate,
+  pickAll,
   pickRow,
   pickedCandidates,
   type Picked,
@@ -996,6 +997,9 @@ export function App() {
             picked={pickedIds}
             onPick={pickFromList}
             onClearPicked={() => setPicked(NOTHING_PICKED)}
+            onPickAll={() => {
+              if (listedDevices !== null) setPicked((p) => pickAll(p, listedDevices));
+            }}
             onInstallSelected={installSelected}
             installHidden={installHidden}
             installBlocked={installBlocked}

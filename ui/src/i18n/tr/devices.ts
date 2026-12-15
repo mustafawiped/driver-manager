@@ -15,6 +15,9 @@ export const devices = {
   showHidden: "Gizli cihazları göster",
   selected: (n: number) => `${formatCount(n)} seçili`,
   clearSelection: "Temizle",
+  selectable: (n: number) => `${formatCount(n)} cihaz için kurulabilir güncelleme var`,
+  selectAll: (n: number) => `Tümünü seç (${formatCount(n)})`,
+  selectAllTitle: "Kurulabilir güncellemesi olan her cihazın en iyi adayını seçer",
   installSelected: "Seçilenleri kur",
   installSelectedTitle: "Kurulumu planlar ve onayınız için gösterir",
 

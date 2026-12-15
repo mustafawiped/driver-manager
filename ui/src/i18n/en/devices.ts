@@ -16,6 +16,9 @@ export const devices = {
   showHidden: "Show hidden devices",
   selected: (n: number) => `${formatCount(n)} selected`,
   clearSelection: "Clear",
+  selectable: (n: number) => `Installable updates for ${count(n, "device")}`,
+  selectAll: (n: number) => `Select all (${formatCount(n)})`,
+  selectAllTitle: "Selects the best candidate of every device with an installable update",
   installSelected: "Install selected",
   installSelectedTitle: "Plans the install and shows it for your confirmation",
 

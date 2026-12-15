@@ -13,9 +13,29 @@ export const NOTHING_PICKED: Picked = new Map();
 export function pickRow(picked: Picked, view: DeviceView, checked: boolean): Picked {
   const id = view.device.id;
   if (!checked) return dropDevice(picked, id);
-  if (!view.bestCandidateInstallable || view.bestCandidate === null) return picked;
+  if (!pickable(view) || view.bestCandidate === null) return picked;
   const next = new Map(picked);
   next.set(id, view.bestCandidate);
+  return next;
+}
+
+/** Whether a row's checkbox can pick the device's best candidate. */
+function pickable(view: DeviceView): boolean {
+  return view.bestCandidateInstallable && view.bestCandidate !== null;
+}
+
+/** How many of `views` a select-all would pick. */
+export function pickableCount(views: readonly DeviceView[]): number {
+  return views.filter(pickable).length;
+}
+
+/** "Select all": every listed device whose best candidate is installable. A device that
+ * already has a pick (perhaps another candidate, chosen in the detail) keeps it. */
+export function pickAll(picked: Picked, views: readonly DeviceView[]): Picked {
+  const add = views.filter((v) => pickable(v) && !picked.has(v.device.id));
+  if (add.length === 0) return picked;
+  const next = new Map(picked);
+  for (const v of add) if (v.bestCandidate !== null) next.set(v.device.id, v.bestCandidate);
   return next;
 }
 
