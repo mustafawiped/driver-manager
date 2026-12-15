@@ -37,3 +37,7 @@ dirs.workspace = true
 # The composition root picks the platform implementation of the `dm-core` traits.
 [target.'cfg(windows)'.dependencies]
 dm-windows.workspace = true
+
+# examples/catalog_probe.rs builds a Catalog URL.
+[dev-dependencies]
+url.workspace = true

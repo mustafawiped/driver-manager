@@ -186,6 +186,8 @@ export const results = {
   notOffered: "Not offered",
   notOfferedLead: "Listed for completeness; why each was screened out is shown beside it.",
   coverageTitle: "What each source covered",
+  tooManyResults:
+    "The Catalog has more than 1000 results for this device, even narrowed by Windows version, and shows no more. It lists the most recently updated packages first: the app checked those and could not read the older ones.",
   deeperText:
     "A deeper search asks the Microsoft Update Catalog about this device at every ID level and for every Windows version, going past where the normal search stops. It takes longer.",
   deeper: "Search deeper",

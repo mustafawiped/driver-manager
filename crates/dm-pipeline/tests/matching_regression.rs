@@ -216,6 +216,7 @@ impl DriverSource for ReplaySource {
                 device_id: device.id.clone(),
                 drafts: self.drafts.clone(),
                 coverage: SourceCoverage {
+                    too_many_results: false,
                     source: self.id,
                     state: self.coverage,
                     results: self.drafts.len() as u32,

@@ -234,7 +234,8 @@ function LastSearch({ run, names, runDevice }: { run: SearchRun; names(id: Sourc
 /** "88 cihaza soruldu, tümü tamamlandı", or only the counts that are not zero. */
 function deviceCounts(r: SourceReport): string {
   const asked = tr.overview.asked(r.devicesPlanned);
-  if (r.devicesPlanned > 0 && r.devicesComplete === r.devicesPlanned) return `${asked}, ${tr.overview.allComplete}`;
+  const newest = r.devicesTooManyResults > 0 ? ` (${tr.overview.newestOnly(r.devicesTooManyResults)})` : "";
+  if (r.devicesPlanned > 0 && r.devicesComplete === r.devicesPlanned) return `${asked}, ${tr.overview.allComplete}${newest}`;
   const parts = [
     [r.devicesComplete, tr.overview.countComplete],
     [r.devicesPartial, tr.overview.countIncomplete],
@@ -242,5 +243,5 @@ function deviceCounts(r: SourceReport): string {
     [r.devicesNotReached, tr.overview.countNotReached],
   ] as const;
   const shown = parts.filter(([n]) => n > 0).map(([n, label]) => `${formatCount(n)} ${label}`);
-  return shown.length === 0 ? asked : `${asked}: ${shown.join(", ")}`;
+  return shown.length === 0 ? asked : `${asked}: ${shown.join(", ")}${newest}`;
 }

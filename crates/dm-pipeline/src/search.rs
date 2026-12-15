@@ -65,8 +65,6 @@ pub struct SearchConfig {
     pub max_concurrent_sources: usize,
     /// Network sources in a Quick check: 5 minutes by default.
     pub network_budget: Duration,
-    /// Network sources in a Detailed check, which asks for every device: 30 minutes.
-    pub detailed_network_budget: Duration,
     /// Windows Update: a WUA search took 25-63 s on the development PC, and about 116 s
     /// right after an aborted one; the source retries transient errors itself inside this.
     pub windows_update_budget: Duration,
@@ -84,7 +82,6 @@ impl Default for SearchConfig {
         Self {
             max_concurrent_sources: 4,
             network_budget: Duration::from_secs(300),
-            detailed_network_budget: Duration::from_secs(1800),
             windows_update_budget: Duration::from_secs(300),
             local_budget: Duration::from_secs(60),
             grace: Duration::from_secs(5),
@@ -93,16 +90,22 @@ impl Default for SearchConfig {
     }
 }
 
+/// The deadline of a source without a time limit: far enough never to come, near enough
+/// for `Instant` arithmetic.
+const NO_LIMIT: Duration = Duration::from_secs(365 * 24 * 60 * 60);
+
 impl SearchConfig {
-    pub fn budget_for(&self, source: SourceId, depth: SearchDepth) -> Duration {
-        if source == SourceId::WindowsUpdate {
-            self.windows_update_budget
+    /// A source's time limit; `None` in a Detailed check, which waits until every source
+    /// finishes or the user stops it. Single requests keep their own timeouts (dm-net).
+    pub fn budget_for(&self, source: SourceId, depth: SearchDepth) -> Option<Duration> {
+        if depth == SearchDepth::Detailed {
+            None
+        } else if source == SourceId::WindowsUpdate {
+            Some(self.windows_update_budget)
         } else if source.is_local() {
-            self.local_budget
-        } else if depth == SearchDepth::Detailed {
-            self.detailed_network_budget
+            Some(self.local_budget)
         } else {
-            self.network_budget
+            Some(self.network_budget)
         }
     }
 }
@@ -180,38 +183,7 @@ pub fn is_skipped(device: &Device) -> bool {
         .any(|e| enumerator.eq_ignore_ascii_case(e))
 }
 
-/// The order a device class is searched in within a priority group: the classes whose
-/// drivers are updated most often first. `None` for a class a Quick check leaves to the
-/// Detailed check (System counts only with a vendor's driver, `often_updated`).
-fn class_rank(device: &Device) -> Option<u8> {
-    const CLASSES: [&str; 7] = [
-        "Display",
-        "Media",
-        "Net",
-        "Bluetooth",
-        "Camera",
-        "Image",
-        "System",
-    ];
-    let class = device.class_name.as_deref()?;
-    CLASSES
-        .iter()
-        .position(|c| c.eq_ignore_ascii_case(class))
-        .map(|i| i as u8)
-}
-
-/// Whether a Quick check asks the network sources for `device`: graphics, audio,
-/// network, Bluetooth, camera and imaging devices, and system devices on a vendor's
-/// (`oem<N>.inf`) driver such as chipset, management engine or Thunderbolt drivers.
-/// Firmware and every other class wait for the Detailed check.
-pub fn often_updated(device: &Device) -> bool {
-    let is_system = device
-        .class_name
-        .as_deref()
-        .is_some_and(|c| c.eq_ignore_ascii_case("System"));
-    let vendor_driver = device.driver.as_ref().is_some_and(|d| d.inbox.is_none());
-    class_rank(device).is_some() && (!is_system || vendor_driver || device.driver.is_none())
-}
+pub use dm_core::device::{class_rank, often_updated};
 
 /// Whether `source` searches `device` (D31 policy, 9.12): Windows Update covers every
 /// device; the other network sources skip devices on Windows' generic class driver unless
@@ -838,6 +810,7 @@ fn skipped_report(source: SourceId, why: &str) -> SourceReport {
         devices_partial: 0,
         devices_failed: 0,
         devices_not_reached: 0,
+        devices_too_many_results: 0,
         results: 0,
         queries: Vec::new(),
         data_as_of: None,
@@ -886,7 +859,8 @@ struct SourceTask {
     system: SystemInfo,
     devices: Vec<Device>,
     deeper: bool,
-    budget: Duration,
+    /// `None`: no time limit (a Detailed check).
+    budget: Option<Duration>,
     grace: Duration,
     resolve_timeout: Duration,
     cancel: SearchCancel,
@@ -903,7 +877,10 @@ impl SourceTask {
         let _ = self.tx.send(Msg::Started(descriptor.id));
         let started = Instant::now();
         let started_at = now_rfc3339();
-        let budget = Budget::new(self.cancel.flag(), started + self.budget);
+        let budget = Budget::new(
+            self.cancel.flag(),
+            started + self.budget.unwrap_or(NO_LIMIT),
+        );
 
         let (results_tx, mut results_rx) = mpsc::unbounded_channel::<DeviceResult>();
         let search = async {
@@ -936,6 +913,7 @@ impl SourceTask {
                     device_id: result.device_id,
                     drafts,
                     coverage: SourceCoverage {
+                        too_many_results: false,
                         source: descriptor.id,
                         ..result.coverage
                     },
@@ -1040,9 +1018,15 @@ enum WuLookupResult {
     NoPublicEntry,
 }
 
-async fn hard_stop(cancel: &SearchCancel, budget: Duration, grace: Duration) -> StopReason {
+async fn hard_stop(cancel: &SearchCancel, budget: Option<Duration>, grace: Duration) -> StopReason {
+    let out_of_time = async {
+        match budget {
+            Some(budget) => tokio::time::sleep(budget + grace).await,
+            None => std::future::pending().await,
+        }
+    };
     tokio::select! {
-        () = tokio::time::sleep(budget + grace) => StopReason::OutOfTime,
+        () = out_of_time => StopReason::OutOfTime,
         () = async {
             cancel.cancelled().await;
             tokio::time::sleep(grace).await;
@@ -1167,6 +1151,17 @@ impl Aggregator<'_> {
         drafts: Vec<SourcedDraft>,
         coverage: SourceCoverage,
     ) {
+        // When each device was checked, by which source, and whether the answer came from
+        // the Catalog cache (the Log tab and the log files).
+        tracing::info!(
+            source = ?source,
+            device = %device_id.redacted(),
+            state = ?coverage.state,
+            results = coverage.results,
+            cached = !coverage.queries.is_empty() && coverage.queries.iter().all(|q| q.cached),
+            data_as_of = coverage.data_as_of.as_deref().unwrap_or(""),
+            "device checked"
+        );
         let Some(index) = self.device_index(device_id) else {
             tracing::warn!(?source, device = %device_id.redacted(), "result for a device outside the search ignored");
             return;
@@ -1259,6 +1254,7 @@ impl Aggregator<'_> {
             devices_partial: 0,
             devices_failed: 0,
             devices_not_reached: 0,
+            devices_too_many_results: 0,
             results: 0,
             queries: Vec::new(),
             data_as_of: None,
@@ -1272,7 +1268,12 @@ impl Aggregator<'_> {
                 continue;
             };
             match coverage.state {
-                CoverageState::Complete => report.devices_complete += 1,
+                CoverageState::Complete => {
+                    report.devices_complete += 1;
+                    if coverage.too_many_results {
+                        report.devices_too_many_results += 1;
+                    }
+                }
                 CoverageState::Partial => report.devices_partial += 1,
                 CoverageState::Failed => report.devices_failed += 1,
                 CoverageState::NotReached => report.devices_not_reached += 1,
@@ -1482,6 +1483,7 @@ mod tests {
                 sink.device_done(DeviceResult {
                     device_id: d.id.clone(),
                     coverage: SourceCoverage {
+                        too_many_results: false,
                         source: self.id.unwrap(),
                         state: CoverageState::Complete,
                         results: drafts.len() as u32,
@@ -2063,26 +2065,23 @@ mod tests {
     }
 
     #[test]
-    fn a_detailed_check_gives_the_network_sources_the_longer_budget() {
+    fn a_detailed_check_has_no_time_limit() {
         let config = SearchConfig::default();
         let catalog = SourceId::MicrosoftUpdateCatalog;
         assert_eq!(
             config.budget_for(catalog, SearchDepth::Quick),
-            Duration::from_secs(300)
+            Some(Duration::from_secs(300))
         );
         assert_eq!(
-            config.budget_for(catalog, SearchDepth::Detailed),
-            Duration::from_secs(1800)
+            config.budget_for(SourceId::WindowsUpdate, SearchDepth::Quick),
+            Some(config.windows_update_budget)
         );
-        for depth in [SearchDepth::Quick, SearchDepth::Detailed] {
-            assert_eq!(
-                config.budget_for(SourceId::WindowsUpdate, depth),
-                config.windows_update_budget
-            );
-            assert_eq!(
-                config.budget_for(SourceId::DriverStore, depth),
-                config.local_budget
-            );
+        assert_eq!(
+            config.budget_for(SourceId::DriverStore, SearchDepth::Quick),
+            Some(config.local_budget)
+        );
+        for source in [catalog, SourceId::WindowsUpdate, SourceId::DriverStore] {
+            assert_eq!(config.budget_for(source, SearchDepth::Detailed), None);
         }
     }
 

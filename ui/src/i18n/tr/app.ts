@@ -49,5 +49,5 @@ export const app = {
     "Yalnızca sık güncellenen cihazlara bakar (ekran kartı, ses, ağ, Bluetooth, kamera, üretici sistem sürücüleri); en çok 5 dakika. Hiçbir şey indirilmez veya kurulmaz.",
   detailedCheck: "Detaylı kontrol",
   detailedCheckTitle:
-    "Her cihaza, Windows'un genel sürücüsünü kullananlara da bakar; 30 dakikaya kadar sürebilir. Hiçbir şey indirilmez veya kurulmaz.",
+    "Her cihaza, Windows'un genel sürücüsünü kullananlara da bakar; bugün ya da dün kontrol edilenleri (sık güncellenenler dışında) yeniden sormaz. Süre sınırı yoktur; her kaynak bitene ya da siz durdurana kadar sürer. Hiçbir şey indirilmez veya kurulmaz.",
 } as const;

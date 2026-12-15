@@ -49,5 +49,5 @@ export const app = {
     "Looks only at often updated devices (graphics, audio, network, Bluetooth, camera, vendor system drivers); up to 5 minutes. Nothing is downloaded or installed.",
   detailedCheck: "Detailed check",
   detailedCheckTitle:
-    "Looks at every device, those on Windows' generic drivers too; can take up to 30 minutes. Nothing is downloaded or installed.",
+    "Looks at every device, those on Windows' generic drivers too; does not ask again for devices checked today or yesterday (except often updated ones). It has no time limit: it runs until every source finishes or you stop it. Nothing is downloaded or installed.",
 } as const;

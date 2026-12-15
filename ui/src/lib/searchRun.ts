@@ -194,7 +194,10 @@ export function sourceStateText(progress: SourceProgress, runPhase: RunPhase): s
       return tr.search.incompleteFor(short);
     }
     case "done":
-      return r === null ? tr.search.done : tr.search.doneFor(r.devicesPlanned);
+      if (r === null) return tr.search.done;
+      return r.devicesTooManyResults > 0
+        ? tr.search.doneNewestOnly(r.devicesPlanned, r.devicesTooManyResults)
+        : tr.search.doneFor(r.devicesPlanned);
   }
 }
 

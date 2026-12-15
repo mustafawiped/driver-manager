@@ -21,8 +21,9 @@ use time::{Duration, OffsetDateTime};
 
 use crate::clock::rfc3339;
 
-/// Search answers.
-pub const SEARCH_TTL: Duration = Duration::hours(24);
+/// Search answers: a device checked today or yesterday is answered from here, unless its
+/// drivers change often (`dm_core::device::often_updated`), which skips this cache.
+pub const SEARCH_TTL: Duration = Duration::hours(48);
 /// An empty search answer, the first time in a row.
 pub const EMPTY_SEARCH_TTL: Duration = Duration::hours(24);
 /// The longest an empty search answer is kept.
@@ -43,7 +44,8 @@ const MAX_MEMORY_ENTRIES: usize = 20_000;
 const FORMAT: u32 = 1;
 
 pub fn search_key(query_text: &str, page: u32) -> String {
-    format!("search:v1:{query_text}:p{page}")
+    // v2: v1 could hold header-only incident pages stored as "no results" (0.1.1).
+    format!("search:v2:{query_text}:p{page}")
 }
 
 pub fn details_key(update_id: &str) -> String {
@@ -55,7 +57,7 @@ pub fn package_key(update_id: &str) -> String {
 }
 
 fn empty_streak_key(query_text: &str) -> String {
-    format!("empty:v1:{query_text}")
+    format!("empty:v2:{query_text}")
 }
 
 /// The time to keep the `streak`-th empty answer in a row (1 = the first).
@@ -314,7 +316,8 @@ mod tests {
 
     #[test]
     fn ttls_follow_d22() {
-        assert_eq!(SEARCH_TTL, Duration::hours(24));
+        // Today and yesterday (D22 said 24 hours before devices checked recently were skipped).
+        assert_eq!(SEARCH_TTL, Duration::hours(48));
         assert_eq!(DETAILS_TTL, Duration::days(7));
         assert_eq!(empty_search_ttl(1), Duration::hours(24));
         assert_eq!(empty_search_ttl(2), Duration::hours(48));
@@ -410,7 +413,7 @@ mod tests {
 
     #[test]
     fn keys() {
-        assert_eq!(search_key(r"PCI\VEN_10EC", 0), r"search:v1:PCI\VEN_10EC:p0");
+        assert_eq!(search_key(r"PCI\VEN_10EC", 0), r"search:v2:PCI\VEN_10EC:p0");
         assert_eq!(details_key("AB-C"), "details:v1:ab-c");
         assert_eq!(package_key("AB-C"), "package:v1:ab-c");
         assert_ne!(file_name("a"), file_name("b"));

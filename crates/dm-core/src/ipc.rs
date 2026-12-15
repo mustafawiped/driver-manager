@@ -90,8 +90,8 @@ pub enum SearchDepth {
     /// in the network budget (5 minutes).
     #[default]
     Quick,
-    /// The network sources ask for every searched device, generic drivers included, in
-    /// the longer detailed budget (30 minutes).
+    /// The network sources ask for every searched device, generic drivers included, with
+    /// no time limit: the search waits until every source finishes or the user stops it.
     Detailed,
 }
 
@@ -128,6 +128,10 @@ pub struct SourceReport {
     pub devices_partial: u32,
     pub devices_failed: u32,
     pub devices_not_reached: u32,
+    /// Of `devices_complete`: devices with more results than the Catalog shows, of which
+    /// only the newest were read (`SourceCoverage::too_many_results`).
+    #[serde(default)]
+    pub devices_too_many_results: u32,
     /// Raw results before screening: WUA driver entries, Catalog rows, Driver Store nodes.
     pub results: u32,
     /// Every Catalog query of this search, in order (D22); empty for other sources.

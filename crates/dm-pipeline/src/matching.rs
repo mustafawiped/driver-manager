@@ -617,6 +617,7 @@ pub fn evaluate_device(
 /// A coverage entry for a planned source that has not reached the device yet.
 pub fn not_reached(source: SourceId) -> SourceCoverage {
     SourceCoverage {
+        too_many_results: false,
         source,
         state: CoverageState::NotReached,
         results: 0,
@@ -775,6 +776,7 @@ pub(crate) mod tests {
 
     pub(crate) fn complete(source: SourceId) -> SourceCoverage {
         SourceCoverage {
+            too_many_results: false,
             state: CoverageState::Complete,
             results: 1,
             checked_at: Some("2026-12-13T10:00:00Z".into()),

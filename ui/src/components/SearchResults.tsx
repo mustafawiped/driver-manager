@@ -526,6 +526,7 @@ function CoverageList({ coverage, names }: { coverage: readonly SourceCoverage[]
               {c.checkedAt === null ? null : tr.results.checkedAt(formatDateTime(c.checkedAt))}
               {c.dataAsOf === null || c.dataAsOf === c.checkedAt ? null : tr.results.dataAsOfAt(formatDateTime(c.dataAsOf))}
             </span>
+            {c.tooManyResults ? <span className="coverage-note">{tr.results.tooManyResults}</span> : null}
             {c.queries.length === 0 ? null : <QueryList queries={c.queries} />}
           </li>
         );

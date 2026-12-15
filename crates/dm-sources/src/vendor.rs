@@ -477,6 +477,7 @@ pub(crate) fn coverage(
     as_of: Option<&str>,
 ) -> SourceCoverage {
     SourceCoverage {
+        too_many_results: false,
         source,
         state,
         results,

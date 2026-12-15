@@ -193,6 +193,7 @@ impl DriverSource for FakeSource {
             sink.device_done(DeviceResult {
                 device_id: d.id.clone(),
                 coverage: SourceCoverage {
+                    too_many_results: false,
                     source: self.id,
                     state: CoverageState::Complete,
                     results: drafts.len() as u32,

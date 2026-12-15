@@ -179,6 +179,8 @@ export const results = {
   notOffered: "Sunulmayanlar",
   notOfferedLead: "Eksiksiz olsun diye listelendi; her birinin neden elendiği yanında yazıyor.",
   coverageTitle: "Her kaynağın kapsadığı",
+  tooManyResults:
+    "Catalog bu cihaz için 1000'den fazla sonuç veriyor; Windows sürümüne göre daraltınca da öyle ve fazlasını göstermiyor. Catalog en son güncellenen paketleri başta listeler: uygulama bunları inceledi, daha eski paketleri okuyamadı.",
   deeperText:
     "Daha derin arama, Microsoft Update Catalog'a bu cihazı her kimlik düzeyinde ve her Windows sürümü için sorar; normal aramanın durduğu yerin ötesine geçer. Daha uzun sürer.",
   deeper: "Daha derin ara",

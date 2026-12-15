@@ -31,6 +31,11 @@ devicesPlanned: number,
  */
 devicesComplete: number, devicesPartial: number, devicesFailed: number, devicesNotReached: number, 
 /**
+ * Of `devices_complete`: devices with more results than the Catalog shows, of which
+ * only the newest were read (`SourceCoverage::too_many_results`).
+ */
+devicesTooManyResults: number, 
+/**
  * Raw results before screening: WUA driver entries, Catalog rows, Driver Store nodes.
  */
 results: number, 

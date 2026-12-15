@@ -308,6 +308,40 @@ pub enum DeviceStatus {
     Unknown,
 }
 
+/// The order a device class is searched in within a priority group: the classes whose
+/// drivers are updated most often first. `None` for a class a Quick check leaves to the
+/// Detailed check (System counts only with a vendor's driver, `often_updated`).
+pub fn class_rank(device: &Device) -> Option<u8> {
+    const CLASSES: [&str; 7] = [
+        "Display",
+        "Media",
+        "Net",
+        "Bluetooth",
+        "Camera",
+        "Image",
+        "System",
+    ];
+    let class = device.class_name.as_deref()?;
+    CLASSES
+        .iter()
+        .position(|c| c.eq_ignore_ascii_case(class))
+        .map(|i| i as u8)
+}
+
+/// Whether a Quick check asks the network sources for `device`: graphics, audio,
+/// network, Bluetooth, camera and imaging devices, and system devices on a vendor's
+/// (`oem<N>.inf`) driver such as chipset, management engine or Thunderbolt drivers.
+/// Firmware and every other class wait for the Detailed check. Their drivers also change
+/// often enough that the Catalog asks for them again on every search, past its cache.
+pub fn often_updated(device: &Device) -> bool {
+    let is_system = device
+        .class_name
+        .as_deref()
+        .is_some_and(|c| c.eq_ignore_ascii_case("System"));
+    let vendor_driver = device.driver.as_ref().is_some_and(|d| d.inbox.is_none());
+    class_rank(device).is_some() && (!is_system || vendor_driver || device.driver.is_none())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

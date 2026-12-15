@@ -195,6 +195,7 @@ impl DriverSource for WindowsUpdateSource {
             sink.device_done(DeviceResult {
                 device_id: device.id.clone(),
                 coverage: SourceCoverage {
+                    too_many_results: false,
                     source: SourceId::WindowsUpdate,
                     state,
                     results: u32::try_from(drafts.len()).unwrap_or(u32::MAX),

@@ -161,6 +161,7 @@ impl DriverSource for DriverStoreSource {
 
 fn coverage(state: CoverageState, results: u32, as_of: &str) -> SourceCoverage {
     SourceCoverage {
+        too_many_results: false,
         source: SourceId::DriverStore,
         state,
         results,

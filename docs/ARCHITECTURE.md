@@ -1265,8 +1265,14 @@ unless marked otherwise:
 - Capped lists. A capped list ("of 1000") is not the newest 1000 rows, and
   it changes from day to day (V-3). So every capped query is split by quoted
   OS labels ("Windows 11", "Windows 10", "Windows 8.1", "Windows 8", "Windows
-  7", "Vista"), whatever the device's age, and never paged through. While any
-  partition is still capped, the device's coverage is `Partial`. Rows are
+  7", "Vista"), whatever the device's age, and never paged through. A
+  partition still capped is read for its first page only: the Catalog lists
+  rows by date, newest first, and checked on 2026-12-15 the first page of a
+  capped "Windows 11" list started with the same newest date as the narrower,
+  uncapped "version 25H2" and "version 24H2" lists of the same ID. The
+  device's coverage is then `Complete` with `too_many_results`, and the UI
+  says that only the newest results were read (0.1.1 called it `Partial`,
+  which left Intel chipset devices "incomplete" on every search). Rows are
   de-duplicated by update GUID, then by title and size. The Products cell is
   split only after whitespace is normalised, on a comma followed by exactly
   one space.
@@ -1324,8 +1330,11 @@ unless marked otherwise:
 - Parsing is by element ID, with a size cap. Parser tests run against the
   saved responses in `crates/dm-sources/tests/fixtures/catalog/`. An
   unexpected shape fails with `SourceFormatChanged`, never with a guess.
-- Parsed-result cache (D22, 18): parsed results, not HTML. Searches 24 hours,
-  empty results 24 hours to 7 days, details by update ID 7 days, inside the
+- Parsed-result cache (D22, 18): parsed results, not HTML. Searches 48 hours
+  (a device checked today or yesterday is not asked again), except for devices
+  whose drivers change often (`often_updated`: graphics, audio, network,
+  Bluetooth, camera, vendor system drivers), which skip it. Empty results 24
+  hours to 7 days, details by update ID 7 days, inside the
   cache cap. A cached answer is marked in its `QueryRecord` and in "data as
   of". Nothing is ever installed from a cached candidate: a job queries again
   at plan time.
@@ -2474,7 +2483,9 @@ mutex because a running job is awaited.
   deadline and the search's cancel flag, D37) instead of a fixed timeout. The
   WUA budget comes from measurement (the prototype's search took 38 s), not
   from a fixed 5 minutes (it gets 5 minutes); the network sources get 5 minutes
-  in a Quick check and 30 minutes in a Detailed check (`SearchDepth`). A
+  in a Quick check (`SearchDepth`). A Detailed check has no time limit: it
+  waits until every source finishes or the user stops it; single requests
+  keep their own timeouts. A
   source works through its devices in priority order and keeps what it
   delivered when its budget runs out. Catalog requests run one at a time by
   default (`Settings::catalog_concurrency`, 2 as an opt-in, D22).
@@ -2504,7 +2515,18 @@ mutex because a running job is awaited.
   percentage and a bar.
 - The Catalog answers a query with braces (`UEFI\RES_{GUID}`,
   `BTHENUM\{GUID}_...`) with its search header and no results part; the parser
-  reads that as no results, not as a changed format.
+  reads that as no results, not as a changed format. Any other query gets that
+  page when the Catalog limits searches (measured 2026-12-15: about 20 searches
+  in a row, then header-only pages until about 2 quiet minutes pass; details
+  pages do not count; over a whole Detailed check it answered about 4 searches
+  a minute whatever the spacing). Searches are therefore sent at least 6
+  seconds apart, and a header-only page makes every search wait 2 minutes,
+  doubling up to 5 minutes, before the
+  Catalog is asked again. After 15 minutes of waiting for one search the page is
+  an incident: the device stays partly covered and nothing is cached (cache keys
+  `v2`: 0.1.1 stored such pages as "no results").
+- Every device a source finishes is logged ("device checked": source, device,
+  state, results, whether the answer was cached, data as of).
 - Downloads in a job run at most 2 at once.
 - One job at a time. Scans and searches return `Busy` while a job installs,
   because the inventory is changing.
@@ -2520,7 +2542,7 @@ mutex because a running job is awaited.
 | Path | Written by | Read by | Content | Lifetime |
 | --- | --- | --- | --- | --- |
 | `%LOCALAPPDATA%\DriverManager\settings.json` | app | app | `Settings` | permanent |
-| `%LOCALAPPDATA%\DriverManager\cache\` | app | app | metadata responses with ETag and Last-Modified; the Catalog's parsed results (searches 24 hours, empty results 24 hours to 7 days, details 7 days, D22); the WUA offer history per device (D34); the freshness record of each source (D39) | size-capped at 500 MiB; nothing is ever installed from a cached candidate |
+| `%LOCALAPPDATA%\DriverManager\cache\` | app | app | metadata responses with ETag and Last-Modified; the Catalog's parsed results (searches 48 hours, skipped for often updated devices; empty results 24 hours to 7 days, details 7 days, D22); the WUA offer history per device (D34); the freshness record of each source (D39) | size-capped at 500 MiB; nothing is ever installed from a cached candidate |
 | `%LOCALAPPDATA%\DriverManager\work\<job>\` | app | app, helper (copies from it) | downloads and extracted packages | deleted after the job; leftovers older than 7 days removed at start |
 | `%LOCALAPPDATA%\DriverManager\logs\app\` | app | app | JSON lines | newest 14 daily files |
 | `%ProgramData%\DriverManager\staging\<helper UUID>\<item index>\` | helper | helper | the staged copy | deleted after the job |
@@ -2863,8 +2885,9 @@ Of the design, by intent or by necessity:
   entry, so this applies to most Windows Update results (section 3).
 - Catalog labels are undocumented (V-19), the Company signal for "made for
   another maker" is [unverified] (V-40), and capped Catalog lists change from
-  day to day (V-3). Answers that rest on them are provisional, and coverage is
-  reported as partial while a list stays capped (9.2, 10.8).
+  day to day (V-3). Answers that rest on them are provisional, and a device
+  whose list stays capped is reported as complete with only its newest results
+  read (`too_many_results`, 9.2, 10.8).
 - A device whose search ran out of budget stays "not checked yet"; "Search
   deeper" or a later search reaches it (17).
 - The 2026 driver policy note (D29) does not know whether a package holds a

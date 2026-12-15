@@ -872,6 +872,7 @@ mod tests {
     fn incomplete_searches_say_so_and_unreached_devices_get_no_answer() {
         let missing = with_problem(nic(), 28);
         let partial = SourceCoverage {
+            too_many_results: false,
             state: CoverageState::Partial,
             ..complete(SourceId::MicrosoftUpdateCatalog)
         };

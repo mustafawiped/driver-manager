@@ -131,11 +131,21 @@ async fn search(
     source: &MsCatalogSource,
     budget: &Budget,
 ) -> (Result<SearchOutcome, SourceError>, Vec<DeviceResult>) {
-    let nic = device(
+    search_class(source, budget, "Net").await
+}
+
+/// The same device under another setup class.
+async fn search_class(
+    source: &MsCatalogSource,
+    budget: &Budget,
+    class: &str,
+) -> (Result<SearchOutcome, SourceError>, Vec<DeviceResult>) {
+    let mut nic = device(
         r"PCI\VEN_10EC&DEV_8168&SUBSYS_13B91462&REV_15\4&1",
         &[L1],
         &[r"PCI\VEN_10EC&DEV_8168&REV_15"],
     );
+    nic.class_name = Some(class.to_owned());
     let system = system(Some("Micro-Star International Co., Ltd."), 26_200);
     let mut sink = VecSink::default();
     let outcome = source
@@ -191,11 +201,23 @@ async fn failed_details_leave_the_device_partly_covered() {
 async fn the_second_search_comes_from_the_cache() {
     let fetch = Arc::new(FakeFetch::new(&[(L1, "search_l1_subsys_rev.html")]));
     let catalog = source(Arc::clone(&fetch));
-    search(&catalog, &budget()).await.0.unwrap();
+    search_class(&catalog, &budget(), "USB").await.0.unwrap();
     let made = fetch.searches_made.load(Ordering::Relaxed);
-    let (_, results) = search(&catalog, &budget()).await;
+    let (_, results) = search_class(&catalog, &budget(), "USB").await;
     assert_eq!(fetch.searches_made.load(Ordering::Relaxed), made);
     assert!(results[0].coverage.queries.iter().all(|q| q.cached));
+}
+
+#[tokio::test]
+async fn an_often_updated_device_is_asked_again_past_the_cache() {
+    let fetch = Arc::new(FakeFetch::new(&[(L1, "search_l1_subsys_rev.html")]));
+    let catalog = source(Arc::clone(&fetch));
+    search_class(&catalog, &budget(), "USB").await.0.unwrap();
+    let made = fetch.searches_made.load(Ordering::Relaxed);
+    // A network adapter's drivers change often: the Catalog is asked again.
+    let (_, results) = search_class(&catalog, &budget(), "Net").await;
+    assert!(fetch.searches_made.load(Ordering::Relaxed) > made);
+    assert!(results[0].coverage.queries.iter().all(|q| !q.cached));
 }
 
 #[tokio::test]
@@ -283,4 +305,27 @@ async fn resolve_reports_other_statuses_as_unavailable() {
         catalog.resolve_package(DOWNLOAD_ID).await,
         Err(SourceError::Unavailable(_))
     ));
+}
+
+#[test]
+fn a_capped_partition_counts_as_complete_with_too_many_results() {
+    let nic = device(L1, &[L1], &[]);
+    let run = super::DeviceRun {
+        capped: true,
+        answered: true,
+        ..super::DeviceRun::default()
+    };
+    let state = run.state();
+    assert_eq!(state, CoverageState::Complete);
+    assert!(run.into_result(&nic, state).coverage.too_many_results);
+    // Another gap keeps the device partial, and the flag stays off.
+    let mut run = super::DeviceRun {
+        capped: true,
+        answered: true,
+        ..super::DeviceRun::default()
+    };
+    run.note_failure(SourceError::Network("connection reset".into()));
+    let state = run.state();
+    assert_eq!(state, CoverageState::Partial);
+    assert!(!run.into_result(&nic, state).coverage.too_many_results);
 }

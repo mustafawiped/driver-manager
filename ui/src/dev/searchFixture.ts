@@ -549,6 +549,11 @@ interface Contribution {
   state: CoverageState;
 }
 
+/** Complete, with a partition still capped: only its newest rows were read (the adapter's rule). */
+function tooMany(c: Contribution): boolean {
+  return c.state === "complete" && c.queries.some((q) => q.capped && q.partition !== null);
+}
+
 interface DevicePlan {
   view: DeviceView;
   role: Role;
@@ -873,8 +878,8 @@ export function planSearch(
       return;
     }
     if (scenario === "incomplete" && i === 1) Object.assign(c, { state: "failed", candidates: [], results: 0 });
-    // A capped plain query is split by OS labels; only a partition still capped leaves rows out (D22).
-    else if (c.queries.some((q) => q.capped && q.partition !== null)) c.state = "partial";
+    // A capped plain query is split by OS labels; a partition still capped is read for its
+    // newest rows only, and the device counts as complete (`tooManyResults`).
     deliveries.push({ at: 0.1 + (0.84 * i) / Math.max(1, all.length), plan, contribution: c });
   });
   if (spec.offline) {
@@ -904,6 +909,7 @@ export function planSearch(
       queries: c.queries,
       checkedAt: c.state === "notReached" ? null : ctx.now,
       dataAsOf: c.queries.some((q) => q.cached) ? ctx.cachedAt : ctx.now,
+      tooManyResults: tooMany(c),
     })),
     noDriver:
       final && plan.noDriver !== null && !list.flatMap((c) => c.candidates).some(countsAsUpdate)
@@ -947,6 +953,10 @@ export function planSearch(
       devicesPartial: count("partial"),
       devicesFailed: count("failed"),
       devicesNotReached: count("notReached"),
+      devicesTooManyResults: plansFor.filter((p) => {
+        const c = p.contributions.find((x) => x.source === source);
+        return c !== undefined && tooMany(c);
+      }).length,
       results: plansFor.reduce((n, p) => n + (p.contributions.find((c) => c.source === source)?.results ?? 0), 0),
       queries,
       dataAsOf: queries.some((q) => q.cached) ? ctx.cachedAt : ctx.now,

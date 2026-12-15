@@ -10,12 +10,17 @@
 //!
 //! Every value is percent-encoded by `Url::parse_with_params` and the form encoder. The
 //! Catalog's `8DDD0010` error page arrives as HTTP 200; the request's retry check flags it
-//! so that `dm-net` retries it with backoff.
+//! so that `dm-net` retries it with backoff. Searches are paced, and wait out the Catalog's
+//! limit on searches (`pace`).
+
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use dm_core::{error::SourceError, ipc::HostPurpose, platform::Budget, search::StopReason};
 use dm_net::{NetClient, NetError, Request, Response, Url};
 
+use super::pace::{MAX_THROTTLE_WAIT, SearchGate, next_cooldown};
 use super::parse::MAX_PAGE_BYTES;
 use crate::clock::until_stopped;
 
@@ -67,11 +72,19 @@ pub(crate) trait CatalogFetch: Send + Sync {
 /// The network implementation.
 pub(crate) struct NetFetch {
     client: NetClient,
+    searches: Mutex<SearchGate>,
 }
 
 impl NetFetch {
     pub(crate) fn new(client: NetClient) -> Self {
-        Self { client }
+        Self {
+            client,
+            searches: Mutex::new(SearchGate::default()),
+        }
+    }
+
+    fn gate(&self) -> std::sync::MutexGuard<'_, SearchGate> {
+        self.searches.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     fn url(path: &str, params: &[(&str, &str)]) -> Result<Url, SourceError> {
@@ -87,10 +100,13 @@ impl NetFetch {
     }
 
     async fn get_page(&self, url: Url, budget: &Budget) -> Result<String, FetchError> {
+        self.send_page(Self::page_request(url), budget).await
+    }
+
+    async fn send_page(&self, request: Request, budget: &Budget) -> Result<String, FetchError> {
         if let Some(reason) = budget.stop_reason(std::time::Instant::now()) {
             return Err(FetchError::Stopped(reason));
         }
-        let request = Self::page_request(url);
         let result = self
             .client
             .send_cancellable(request, async {
@@ -133,6 +149,24 @@ fn is_error_page(response: &Response) -> bool {
     response.is_success() && contains(response.body(), b"8DDD0010")
 }
 
+/// Waits `wait`, or until the budget says stop.
+async fn wait_or_stop(wait: Duration, budget: &Budget) -> Result<(), FetchError> {
+    if wait.is_zero() {
+        return Ok(());
+    }
+    tokio::select! {
+        () = tokio::time::sleep(wait) => Ok(()),
+        reason = until_stopped(budget) => Err(FetchError::Stopped(reason)),
+    }
+}
+
+/// The search header with neither a result table nor the no-results text.
+fn is_header_only(body: &[u8]) -> bool {
+    contains(body, b"ctl00_catalogBody_searchString")
+        && !contains(body, b"ctl00_catalogBody_updateMatches")
+        && !contains(body, b"ctl00_catalogBody_noResultText")
+}
+
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
     haystack.windows(needle.len()).any(|w| w == needle)
 }
@@ -156,7 +190,29 @@ impl CatalogFetch for NetFetch {
             params.push(("p", page_text.as_str()));
         }
         let url = Self::url("Search.aspx", &params)?;
-        self.get_page(url, budget).await
+        // A query with braces always gets the header-only page (no results, parse.rs); any
+        // other query gets it while the Catalog limits searches: wait, then ask again.
+        let braces = query_text.contains('{');
+        let mut cooldown = None;
+        let mut waited = Duration::ZERO;
+        loop {
+            let wait = self.gate().reserve(Instant::now());
+            wait_or_stop(wait, budget).await?;
+            let html = self
+                .send_page(Self::page_request(url.clone()), budget)
+                .await?;
+            if braces || !is_header_only(html.as_bytes()) || waited >= MAX_THROTTLE_WAIT {
+                return Ok(html);
+            }
+            let pause = next_cooldown(cooldown);
+            cooldown = Some(pause);
+            waited += pause;
+            tracing::warn!(
+                wait_s = pause.as_secs(),
+                "the Catalog is limiting searches; waiting before asking again"
+            );
+            self.gate().hold(Instant::now(), pause);
+        }
     }
 
     async fn details_page(&self, update_id: &str, budget: &Budget) -> Result<String, FetchError> {
@@ -225,5 +281,23 @@ mod tests {
         );
         assert!(contains(b"abc 8DDD0010 x", b"8DDD0010"));
         assert!(!contains(b"abc", b"8DDD0010"));
+    }
+
+    #[test]
+    fn a_header_only_page_is_told_from_an_answer() {
+        let header = br#"<span id="ctl00_catalogBody_searchString">"x"</span>"#;
+        assert!(is_header_only(header));
+        let results = [
+            &header[..],
+            br#"<table id="ctl00_catalogBody_updateMatches">"#,
+        ]
+        .concat();
+        assert!(!is_header_only(&results));
+        let none = [
+            &header[..],
+            br#"<span id="ctl00_catalogBody_noResultText">"#,
+        ]
+        .concat();
+        assert!(!is_header_only(&none));
     }
 }

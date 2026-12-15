@@ -23,4 +23,10 @@ checkedAt: string | null,
 /**
  * RFC 3339 UTC time of the oldest data used for this device (D39 "data as of").
  */
-dataAsOf: string | null, };
+dataAsOf: string | null, 
+/**
+ * The Catalog has more than its 1000-result cap for this device even when narrowed by
+ * Windows version, so only the newest results were read (the Catalog lists the most
+ * recently updated first). The device counts as complete; the UI says why.
+ */
+tooManyResults: boolean, };

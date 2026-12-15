@@ -73,6 +73,8 @@ export const overview = {
   wentBack: "Older than data this source gave before. The results are shown as the source gave them.",
   asked: (n: number) => `Asked about ${count(n, "device")}`,
   allComplete: "all complete",
+  newestOnly: (n: number) =>
+    `${count(n, "device")} over the Catalog's ${formatCount(1000)}-result cap; the newest results were checked`,
   countComplete: "complete",
   countIncomplete: "incomplete",
   countFailed: "failed",

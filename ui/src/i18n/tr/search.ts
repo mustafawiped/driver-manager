@@ -41,6 +41,8 @@ export const search = {
   incompleteFor: (n: number) => `${formatCount(n)} cihaz için eksik`,
   done: "Tamamlandı",
   doneFor: (n: number) => `Tamamlandı, ${formatCount(n)} cihaz`,
+  doneNewestOnly: (n: number, newest: number) =>
+    `Tamamlandı, ${formatCount(n)} cihaz; ${formatCount(newest)} cihazda yalnızca en yeni sonuçlar`,
 
   // The sentence once the search has ended.
   took: (duration: string) => `${duration} sürdü. `,

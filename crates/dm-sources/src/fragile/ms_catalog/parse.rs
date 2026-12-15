@@ -287,13 +287,18 @@ pub fn parse_search(html: &str) -> Result<SearchPage, ParseError> {
                 "both a result table and a no-results text",
             ));
         }
-        // A query with braces (`UEFI\RES_{GUID}`, `BTHENUM\{GUID}_...`) gets the search
-        // header with the query and nothing under it: the Catalog found nothing for it.
-        (None, None) if doc.by_id("ctl00_catalogBody_searchString").is_some() => {
-            return Ok(SearchPage {
-                count: None,
-                rows: Vec::new(),
-            });
+        // The search header with the query and nothing under it. A query with braces
+        // (`UEFI\RES_{GUID}`, `BTHENUM\{GUID}_...`) always gets it: the Catalog cannot
+        // search for those, so nothing is found. Any other query gets it while the Catalog
+        // limits searches (pace.rs): an incident, never "no results".
+        (None, None) if let Some(query) = doc.by_id("ctl00_catalogBody_searchString") => {
+            if doc.text(query).contains('{') {
+                return Ok(SearchPage {
+                    count: None,
+                    rows: Vec::new(),
+                });
+            }
+            return Err(ParseError::Incident);
         }
         (None, None) => {
             return Err(ParseError::format(
@@ -618,9 +623,18 @@ mod tests {
     /// part; that is an empty answer, not a changed format.
     #[test]
     fn a_query_with_braces_finds_nothing_without_failing() {
-        let page = parse_search(&fixture("search_braces_header_only.html")).unwrap();
+        let html = fixture("search_braces_header_only.html");
+        let page = parse_search(&html).unwrap();
         assert_eq!(page.count, None);
         assert!(page.rows.is_empty());
+        // The same header-only page for a query without braces is an incident: the Catalog
+        // answers it in full at another moment.
+        let plain = html.replace(
+            "UEFI\\RES_{82aa3baa-3c2f-48a4-a942-508b85d567fd}",
+            "PCI\\VEN_10DE&amp;DEV_28A1",
+        );
+        assert_ne!(plain, html);
+        assert_eq!(parse_search(&plain).unwrap_err(), ParseError::Incident);
         // A page with neither the header nor a results part is still a changed format.
         let err = parse_search("<html><body><p>Something else</p></body></html>").unwrap_err();
         assert!(matches!(err, ParseError::Format { .. }), "{err:?}");

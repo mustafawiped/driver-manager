@@ -72,6 +72,8 @@ export const overview = {
   wentBack: "Bu kaynağın daha önce verdiği verilerden daha eski. Sonuçlar kaynağın verdiği gibi gösteriliyor.",
   asked: (n: number) => `${formatCount(n)} cihaza soruldu`,
   allComplete: "tümü tamamlandı",
+  newestOnly: (n: number) =>
+    `${formatCount(n)} cihazda Catalog'un ${formatCount(1000)} sonuç sınırı aşıldı; en yeni sonuçlar incelendi`,
   countComplete: "tamamlandı",
   countIncomplete: "eksik",
   countFailed: "başarısız",

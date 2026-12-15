@@ -21,6 +21,7 @@ mod fetch;
 pub mod gate;
 pub(crate) mod html;
 pub mod labels;
+mod pace;
 pub mod parse;
 pub mod planner;
 
@@ -232,6 +233,11 @@ struct DeviceRun {
     rows: u32,
     partial: bool,
     answered: bool,
+    /// A device whose drivers change often (`often_updated`): its searches skip the cache.
+    fresh: bool,
+    /// A search narrowed by Windows version still hit the Catalog's result cap: only the
+    /// newest rows were read (the Catalog lists the most recently updated first).
+    capped: bool,
     failure: Option<SourceError>,
     data_as_of: Option<String>,
 }
@@ -290,6 +296,7 @@ impl DeviceRun {
             device_id: device.id.clone(),
             drafts: self.drafts,
             coverage: SourceCoverage {
+                too_many_results: self.capped && state == CoverageState::Complete,
                 source: SourceId::MicrosoftUpdateCatalog,
                 state,
                 results: self.rows,
@@ -313,14 +320,27 @@ impl MsCatalogSource {
         &self,
         text: &str,
         page: u32,
+        fresh: bool,
         budget: &Budget,
     ) -> Result<(SearchPage, bool, String), PageError> {
         let key = search_key(text, page);
-        if let Some(hit) = self.cache.get::<SearchPage>(&key, now_utc()) {
+        if !fresh && let Some(hit) = self.cache.get::<SearchPage>(&key, now_utc()) {
             return Ok((hit.value, true, hit.stored_at));
         }
         let html = self.fetch.search_page(text, page, budget).await?;
-        let parsed = parse::parse_search(&html)?;
+        let parsed = parse::parse_search(&html);
+        tracing::info!(
+            page,
+            bytes = html.len(),
+            answer = match &parsed {
+                Ok(p) if p.count.is_some() => "results",
+                Ok(_) => "no results",
+                Err(parse::ParseError::Incident) => "incident",
+                Err(_) => "changed format",
+            },
+            "Catalog search page read"
+        );
+        let parsed = parsed?;
         let now = now_utc();
         // A short page is an incident page: used, never cached.
         if !parsed.is_short() {
@@ -361,7 +381,8 @@ impl MsCatalogSource {
         let mut page = 0u32;
         let mut capped = false;
         loop {
-            let (answer, cached, at) = match self.search_page(&text, page, budget).await {
+            let (answer, cached, at) = match self.search_page(&text, page, run.fresh, budget).await
+            {
                 Ok(answer) => answer,
                 Err(e) => {
                     if page > 0 {
@@ -393,9 +414,9 @@ impl MsCatalogSource {
             let pages = answer.pages();
             run.add_rows(answer.rows);
             if capped {
-                // A capped partition stays capped: rows are missing (D22).
+                // A capped partition stays capped: only the newest rows were read (D22).
                 if partition.is_some() {
-                    run.partial = true;
+                    run.capped = true;
                 }
                 break;
             }
@@ -615,6 +636,9 @@ impl MsCatalogSource {
     ) -> Result<(), Halt> {
         let plan = plan_queries(device);
         let deep = deeper || needs_deeper_search(device);
+        // Checked today or yesterday: the cache answers (SEARCH_TTL), unless the device's
+        // drivers change often.
+        run.fresh = dm_core::device::often_updated(device);
         let partitions = self.labels.partitions(system.os.build);
         for q in plan {
             let Some(capped) = self.run_query(run, q.level, &q.id, None, budget).await? else {

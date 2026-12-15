@@ -129,6 +129,11 @@ pub struct SourceCoverage {
     pub checked_at: Option<String>,
     /// RFC 3339 UTC time of the oldest data used for this device (D39 "data as of").
     pub data_as_of: Option<String>,
+    /// The Catalog has more than its 1000-result cap for this device even when narrowed by
+    /// Windows version, so only the newest results were read (the Catalog lists the most
+    /// recently updated first). The device counts as complete; the UI says why.
+    #[serde(default)]
+    pub too_many_results: bool,
 }
 
 /// Why the app offers no driver for a device (D30). Phase 3 sets R1, a provisional R3,
@@ -234,6 +239,7 @@ mod tests {
 
     fn coverage(state: CoverageState) -> SourceCoverage {
         SourceCoverage {
+            too_many_results: false,
             source: SourceId::WindowsUpdate,
             state,
             results: 0,

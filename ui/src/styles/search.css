@@ -698,6 +698,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+.coverage-note {
+  color: var(--ink-2);
+  font-size: var(--text-13);
+}
+
 .queries {
   display: grid;
   justify-items: start;

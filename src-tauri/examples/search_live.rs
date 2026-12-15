@@ -3,8 +3,11 @@
 //! what each source did and what each device got.
 //!
 //! ```text
-//! cargo run -p driver-manager --example search_live -- <data folder> [--local-only]
+//! cargo run -p driver-manager --example search_live -- <data folder> [--local-only] [--detailed] [--only <text>]
 //! ```
+//!
+//! `--only` searches only the devices whose name or ID contains the text. `RUST_LOG`
+//! (for example `dm_net=info,dm_sources=info`) prints the log to stderr.
 //!
 //! Network traffic: Windows Update searches made by WUA itself, and metadata requests to
 //! `www.catalog.update.microsoft.com` (device hardware IDs, update IDs). `--local-only`
@@ -35,6 +38,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .ok_or("usage: search_live <data folder> [--local-only]")?,
     );
     let local_only = std::env::args().any(|a| a == "--local-only");
+    let detailed = std::env::args().any(|a| a == "--detailed");
+    let args: Vec<String> = std::env::args().collect();
+    let only = args
+        .iter()
+        .position(|a| a == "--only")
+        .and_then(|i| args.get(i + 1))
+        .map(|t| t.to_ascii_lowercase());
+    if std::env::var_os("RUST_LOG").is_some() {
+        tracing_subscriber::fmt()
+            .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+            .with_writer(std::io::stderr)
+            .init();
+    }
     std::fs::create_dir_all(&data_dir)?;
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -100,10 +116,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         settings,
         sources: registry.sources(),
         request: SearchRequest {
-            devices: None,
+            devices: only.as_ref().map(|t| {
+                snapshot
+                    .devices
+                    .iter()
+                    .filter(|v| {
+                        v.device.name.to_ascii_lowercase().contains(t)
+                            || v.device.id.0.to_ascii_lowercase().contains(t)
+                    })
+                    .map(|v| v.device.id.clone())
+                    .collect()
+            }),
             sources: None,
             search_deeper: false,
-            depth: Default::default(),
+            depth: if detailed {
+                dm_core::ipc::SearchDepth::Detailed
+            } else {
+                dm_core::ipc::SearchDepth::Quick
+            },
         },
         config: SearchConfig::default(),
     };
@@ -135,6 +165,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             r.queries.len(),
             r.stopped,
         );
+    }
+
+    println!("\nDevices a source covered only partly or failed on:");
+    for update in &summary.devices {
+        let detail = state.device_detail(Some((1, &snapshot)), &update.device_id)?;
+        for c in detail
+            .coverage
+            .iter()
+            .filter(|c| !matches!(c.state, dm_core::search::CoverageState::Complete))
+        {
+            println!(
+                "- {} [{}] {:?}: {:?}, {} results",
+                detail.view.device.name,
+                update.device_id.redacted(),
+                c.source,
+                c.state,
+                c.results
+            );
+            for q in &c.queries {
+                println!(
+                    "    {:?} {} partition {:?}: total {:?}, rows {}, capped {}, cached {}",
+                    q.level, q.id, q.partition, q.reported_total, q.rows, q.capped, q.cached
+                );
+            }
+        }
     }
 
     println!("\nDevices with candidates:");

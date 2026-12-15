@@ -41,6 +41,8 @@ export const search = {
   incompleteFor: (n: number) => `Incomplete for ${count(n, "device")}`,
   done: "Done",
   doneFor: (n: number) => `Done, ${count(n, "device")}`,
+  doneNewestOnly: (n: number, newest: number) =>
+    `Done, ${count(n, "device")}; only the newest results for ${count(newest, "device")}`,
 
   // The sentence once the search has ended.
   took: (duration: string) => `Took ${duration}. `,

@@ -2767,6 +2767,11 @@ pub struct SourceCoverage {
     pub checked_at: Option<String>,
     /// RFC 3339 UTC time of the oldest data used for this device (D39 "data as of").
     pub data_as_of: Option<String>,
+    /// The Catalog has more than its 1000-result cap for this device even when narrowed by
+    /// Windows version, so only the newest results were read (the Catalog lists the most
+    /// recently updated first). The device counts as complete; the UI says why.
+    #[serde(default)]
+    pub too_many_results: bool,
 }
 
 /// Why the app offers no driver for a device (D30). Phase 3 sets R1, a provisional R3,
@@ -3299,7 +3304,8 @@ pub enum SearchDepth {
     /// budget (5 minutes).
     #[default]
     Quick,
-    /// Network sources ask for every searched device, in the detailed budget (30 minutes).
+    /// Network sources ask for every searched device, with no time limit: the search
+    /// waits until every source finishes or the user stops it.
     Detailed,
 }
 
@@ -3336,6 +3342,10 @@ pub struct SourceReport {
     pub devices_partial: u32,
     pub devices_failed: u32,
     pub devices_not_reached: u32,
+    /// Of `devices_complete`: devices with more results than the Catalog shows, of which
+    /// only the newest were read (`SourceCoverage::too_many_results`).
+    #[serde(default)]
+    pub devices_too_many_results: u32,
     /// Raw results before screening: WUA driver entries, Catalog rows, Driver Store nodes.
     pub results: u32,
     /// Every Catalog query of this search, in order (D22); empty for other sources.

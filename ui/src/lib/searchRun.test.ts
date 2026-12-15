@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { SearchSummary } from "../bindings/SearchSummary";
 import { tr } from "../i18n";
 import { leftOutReason } from "./search";
-import { INITIAL_SEARCH, runPercent, runStopped, searchReducer, type SearchState } from "./searchRun";
+import { INITIAL_SEARCH, runPercent, runStopped, searchReducer, sourceStateText, type SearchState } from "./searchRun";
 import { view } from "./testing";
 
 const ALL = { kind: "all", depth: "quick" } as const;
@@ -49,5 +49,27 @@ describe("leftOutReason", () => {
     expect(leftOutReason(view({ id: "ROOT\\LEGACY\\0" }))).toBe(why.root);
     expect(leftOutReason(view({ id: "PCI\\X\\1" }, { status: "noDriverNeeded" }))).toBe(why.noDriverNeeded);
     expect(leftOutReason(view({ id: "PCI\\X\\1" }))).toBe(why.noSource);
+  });
+});
+
+describe("sourceStateText", () => {
+  const report = (planned: number, complete: number, partial: number, tooMany: number) =>
+    ({
+      source: "microsoft-update-catalog",
+      outcome: { state: "ok" },
+      stopped: null,
+      devicesPlanned: planned,
+      devicesComplete: complete,
+      devicesPartial: partial,
+      devicesFailed: 0,
+      devicesNotReached: 0,
+      devicesTooManyResults: tooMany,
+    }) as unknown as SearchSummary["sources"][number];
+  const text = (r: SearchSummary["sources"][number]) => sourceStateText({ id: r.source, report: r }, "finished");
+
+  it("calls devices over the Catalog's cap done, and says only their newest results were read", () => {
+    expect(text(report(97, 97, 0, 16))).toBe(tr.search.doneNewestOnly(97, 16));
+    expect(text(report(97, 97, 0, 0))).toBe(tr.search.doneFor(97));
+    expect(text(report(97, 96, 1, 16))).toBe(tr.search.incompleteFor(1));
   });
 });
