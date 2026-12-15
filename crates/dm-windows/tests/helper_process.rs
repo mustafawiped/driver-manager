@@ -17,5 +17,19 @@ fn the_helper_process_setup_applies() {
     let status = dm_windows::WindowsRestorePoints::new()
         .status()
         .expect("status");
-    assert!(status.enabled.is_some());
+    // Windows Server (the CI runners) has no System Restore: the state may be unknown there.
+    assert!(is_server() || status.enabled.is_some(), "{status:?}");
+}
+
+/// Whether this is Windows Server (`InstallationType` is "Server").
+fn is_server() -> bool {
+    std::process::Command::new("reg")
+        .args([
+            "query",
+            r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion",
+            "/v",
+            "InstallationType",
+        ])
+        .output()
+        .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains("Server"))
 }
