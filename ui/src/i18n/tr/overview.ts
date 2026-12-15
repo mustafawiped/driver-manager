@@ -78,4 +78,5 @@ export const overview = {
   countIncomplete: "eksik",
   countFailed: "başarısız",
   countNotReached: "ulaşılamadı",
+  countCheckedWhenOpened: "açılınca kontrol edilecek",
 } as const;

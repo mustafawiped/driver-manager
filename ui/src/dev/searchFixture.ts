@@ -169,7 +169,7 @@ export function fixtureAllowlist(): AllowedHost[] {
 
 // Scenarios -------------------------------------------------------------------------------
 
-export type SearchScenario = "complete" | "slow" | "incomplete" | "offline" | "rejected";
+export type SearchScenario = "complete" | "slow" | "incomplete" | "quickShort" | "offline" | "rejected";
 
 interface ScenarioSpec {
   durationMs: number;
@@ -185,6 +185,7 @@ const SCENARIOS: Readonly<Record<SearchScenario, ScenarioSpec>> = {
   complete: { durationMs: 2400, catalogStopsAfter: null, offline: false, rejectAt: null },
   slow: { durationMs: 45_000, catalogStopsAfter: null, offline: false, rejectAt: null },
   incomplete: { durationMs: 3200, catalogStopsAfter: 0.7, offline: false, rejectAt: null },
+  quickShort: { durationMs: 2400, catalogStopsAfter: 0.5, offline: false, rejectAt: null },
   offline: { durationMs: 1800, catalogStopsAfter: null, offline: true, rejectAt: null },
   rejected: { durationMs: 2400, catalogStopsAfter: null, offline: false, rejectAt: 0.35 },
 };
@@ -759,6 +760,14 @@ function deviceUpdate(plan: DevicePlan, delivered: Contribution[], planned: numb
   while (states.length < planned) states.push("notReached");
   let check = checkFrom(states);
   if (!final && check === "notCheckedYet" && delivered.length > 0) check = "partial";
+  // Every other source done, only the Catalog not reached: checked there when opened.
+  if (
+    check === "partial" &&
+    delivered.length === planned &&
+    delivered.every((c) => c.state === "complete" || (c.source === "microsoft-update-catalog" && c.state === "notReached"))
+  ) {
+    check = "catalogPending";
+  }
   const pending = candidates.some((c) => c.verdict === "needsPackage" && !c.hiddenByDefault);
   let status: DeviceStatus = v.status;
   if (v.status !== "noDriverNeeded") {
@@ -820,8 +829,10 @@ export function planSearch(
   const plans = ordered.map((v) =>
     planDevice(v, roles.get(v.device.id) ?? "leftOut", ctx, request.searchDeeper, scenario === "incomplete"),
   );
-  const running = SOURCES_RUN.filter(enabled);
-  for (const plan of plans) plan.contributions = plan.contributions.filter((c) => running.includes(c.source));
+  // A search that asks only some sources keeps the others' results (keep_other_sources).
+  const running = SOURCES_RUN.filter((s) => enabled(s) && (request.sources === null || request.sources.includes(s)));
+  for (const plan of plans) plan.contributions = plan.contributions.filter((c) => enabled(c.source));
+  const kept = (plan: DevicePlan) => plan.contributions.filter((c) => !running.includes(c.source));
 
   // When each source delivers each device (D37: per device, as soon as the source is done).
   type Delivery = { at: number; plan: DevicePlan; contribution: Contribution };
@@ -835,7 +846,8 @@ export function planSearch(
     ["driver-store", 0.02],
   ]);
 
-  const covered = (source: SourceId) => plans.filter((p) => p.contributions.some((c) => c.source === source));
+  const covered = (source: SourceId) =>
+    running.includes(source) ? plans.filter((p) => p.contributions.some((c) => c.source === source)) : [];
   // Driver Store: local and fast, early.
   covered("driver-store").forEach((plan, i, all) => {
     const c = plan.contributions.find((x) => x.source === "driver-store");
@@ -864,7 +876,9 @@ export function planSearch(
   }
   // Catalog: device by device in priority order, one request at a time.
   const catPlans = covered("microsoft-update-catalog");
-  const stopAfter = spec.catalogStopsAfter === null ? catPlans.length : Math.floor(catPlans.length * spec.catalogStopsAfter);
+  // A search of one device (opening it) always finishes.
+  const stops = spec.catalogStopsAfter !== null && request.devices === null;
+  const stopAfter = stops ? Math.floor(catPlans.length * (spec.catalogStopsAfter ?? 1)) : catPlans.length;
   catPlans.forEach((plan, i, all) => {
     const c = plan.contributions.find((x) => x.source === "microsoft-update-catalog");
     if (c === undefined) return;
@@ -877,7 +891,7 @@ export function planSearch(
       Object.assign(c, { state: "notReached", candidates: [], results: 0, queries: [] });
       return;
     }
-    if (scenario === "incomplete" && i === 1) Object.assign(c, { state: "failed", candidates: [], results: 0 });
+    if (scenario === "incomplete" && i === 1 && request.devices === null) Object.assign(c, { state: "failed", candidates: [], results: 0 });
     // A capped plain query is split by OS labels; a partition still capped is read for its
     // newest rows only, and the device counts as complete (`tooManyResults`).
     deliveries.push({ at: 0.1 + (0.84 * i) / Math.max(1, all.length), plan, contribution: c });
@@ -885,7 +899,7 @@ export function planSearch(
   if (spec.offline) {
     failedSources.add("microsoft-update-catalog");
     finishAt.set("microsoft-update-catalog", 0.32);
-  } else if (spec.catalogStopsAfter !== null) {
+  } else if (stops) {
     stopped.set("microsoft-update-catalog", "outOfTime");
     finishAt.set("microsoft-update-catalog", 0.8);
   } else {
@@ -897,7 +911,7 @@ export function planSearch(
   const events: { at: number; event: SearchEvent }[] = [];
   for (const s of running) events.push({ at: (startAt.get(s) ?? 0) * T, event: { kind: "sourceStarted", data: s } });
 
-  const delivered = new Map<DeviceId, Contribution[]>();
+  const delivered = new Map<DeviceId, Contribution[]>(plans.map((p) => [p.view.device.id, kept(p)]));
   // The detail a device has once the event that carries its update has been sent.
   const detailFor = new Map<SearchEvent, DeviceExtras>();
   const extrasOf = (plan: DevicePlan, list: Contribution[], final: boolean): DeviceExtras => ({

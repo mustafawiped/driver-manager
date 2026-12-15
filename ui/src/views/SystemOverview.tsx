@@ -11,7 +11,7 @@ import { inventorySummary } from "../lib/devices";
 import { formatCount, tr } from "../i18n";
 import { formatBiosDate } from "../lib/format";
 import type { Remote } from "../lib/remote";
-import { MEMORY_INTEGRITY_META, STOP_TEXT, formatDateTime, formatDuration } from "../lib/search";
+import { MEMORY_INTEGRITY_META, STOP_TEXT, formatDateTime, formatDuration, type SearchScope } from "../lib/search";
 import { runSummary, sourceStateText, type SearchRun } from "../lib/searchRun";
 import { archLabel, formFactorLabel, pcModel, policyRows, windowsVersion } from "../lib/system";
 
@@ -185,14 +185,14 @@ function LastSearch({ run, names, runDevice }: { run: SearchRun; names(id: Sourc
               <li key={progress.id} className="report">
                 <p className="report-head">
                   <span className="report-name">{names(progress.id)}</span>
-                  <span className="report-state">{sourceStateText(progress, run.phase)}</span>
+                  <span className="report-state">{sourceStateText(progress, run.phase, run.scope)}</span>
                 </p>
                 {r === null ? (
                   <p className="report-facts">{tr.overview.noReport}</p>
                 ) : (
                   <KeyValueList>
                     <KeyValue label={tr.overview.devices}>
-                      <span className="num">{deviceCounts(r)}</span>
+                      <span className="num">{deviceCounts(r, run.scope)}</span>
                     </KeyValue>
                     <KeyValue label={tr.overview.results}>
                       <span className="num">
@@ -232,7 +232,12 @@ function LastSearch({ run, names, runDevice }: { run: SearchRun; names(id: Sourc
 }
 
 /** "88 cihaza soruldu, tümü tamamlandı", or only the counts that are not zero. */
-function deviceCounts(r: SourceReport): string {
+function deviceCounts(r: SourceReport, scope: SearchScope): string {
+  // The Catalog's leftover in a Quick check is checked per device when opened.
+  const notReached =
+    scope.kind === "all" && scope.depth === "quick" && r.source === "microsoft-update-catalog"
+      ? tr.overview.countCheckedWhenOpened
+      : tr.overview.countNotReached;
   const asked = tr.overview.asked(r.devicesPlanned);
   const newest = r.devicesTooManyResults > 0 ? ` (${tr.overview.newestOnly(r.devicesTooManyResults)})` : "";
   if (r.devicesPlanned > 0 && r.devicesComplete === r.devicesPlanned) return `${asked}, ${tr.overview.allComplete}${newest}`;
@@ -240,7 +245,7 @@ function deviceCounts(r: SourceReport): string {
     [r.devicesComplete, tr.overview.countComplete],
     [r.devicesPartial, tr.overview.countIncomplete],
     [r.devicesFailed, tr.overview.countFailed],
-    [r.devicesNotReached, tr.overview.countNotReached],
+    [r.devicesNotReached, notReached],
   ] as const;
   const shown = parts.filter(([n]) => n > 0).map(([n, label]) => `${formatCount(n)} ${label}`);
   return shown.length === 0 ? asked : `${asked}: ${shown.join(", ")}${newest}`;

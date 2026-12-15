@@ -765,6 +765,14 @@
   text-wrap: pretty;
 }
 
+.catalog-checking {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: var(--text-13);
+}
+
 .deeper-blocked {
   color: var(--ink-3);
   font-size: var(--text-13);

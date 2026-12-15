@@ -6,6 +6,7 @@ import type { AssistantStatus } from "./bindings/AssistantStatus";
 import type { Confirmation } from "./bindings/Confirmation";
 import type { DeviceDetail as Detail } from "./bindings/DeviceDetail";
 import type { DeviceId } from "./bindings/DeviceId";
+import type { DeviceUpdate } from "./bindings/DeviceUpdate";
 import type { DriverCandidate } from "./bindings/DriverCandidate";
 import type { HistoryEntry } from "./bindings/HistoryEntry";
 import type { InstallPlan } from "./bindings/InstallPlan";
@@ -254,6 +255,7 @@ export function App() {
         // Results streamed by an earlier search belong to the inventory it searched; the new
         // snapshot carries whatever the backend still holds for each device.
         dispatch({ type: "reset" });
+        catalogTried.current.clear();
         // A new inventory can change each device's best candidate: picks start over.
         setPicked(NOTHING_PICKED);
         setSystem(snapshot.system);
@@ -372,7 +374,7 @@ export function App() {
       const onEvent = (event: SearchEvent) => {
         dispatch({ type: "event", id, event });
         if (event.kind === "sourceFinished") {
-          announce(sourceAnnouncement({ id: event.data.source, report: event.data }, latest.current.names(event.data.source)));
+          announce(sourceAnnouncement({ id: event.data.source, report: event.data }, latest.current.names(event.data.source), scope));
         } else if (event.kind === "deviceUpdated" && event.data.deviceId === latest.current.selectedId) {
           setDetailVersion((n) => n + 1);
         }
@@ -392,6 +394,40 @@ export function App() {
     },
     [announce],
   );
+
+  // A device the Quick check's Catalog search did not reach (`catalogPending`) is checked
+  // there alone when opened. It does not touch the strip: the Quick check's summary stays.
+  const [catalogCheck, setCatalogCheck] = useState<DeviceId | null>(null);
+  const catalogToken = useRef(0);
+  // Devices already checked this way since the scan, so a failed check is not repeated.
+  const catalogTried = useRef(new Set<DeviceId>());
+  const checkInCatalog = useCallback((deviceId: DeviceId) => {
+    const id = ++catalogToken.current;
+    catalogTried.current.add(deviceId);
+    setCatalogCheck(deviceId);
+    const changed = (updates: readonly DeviceUpdate[]) => {
+      dispatch({ type: "refresh", updates });
+      if (updates.some((u) => u.deviceId === latest.current.selectedId)) setDetailVersion((n) => n + 1);
+    };
+    const request: SearchRequest = {
+      devices: [deviceId],
+      sources: ["microsoft-update-catalog"],
+      searchDeeper: false,
+      // Detailed: every device is covered and one device needs no time limit.
+      depth: "detailed",
+    };
+    api
+      .searchUpdates(request, (event) => {
+        if (event.kind === "deviceUpdated") changed([event.data]);
+      })
+      .then(
+        (summary) => changed(summary.devices),
+        () => undefined,
+      )
+      .finally(() => {
+        if (id === catalogToken.current) setCatalogCheck(null);
+      });
+  }, []);
 
   const checkUpdate = useCallback(() => {
     setAppUpdate({ phase: "checking" });
@@ -703,6 +739,7 @@ export function App() {
   else if (jobRunning) searchBlocked = JOB_RUNS;
   else if (scanning) searchBlocked = tr.common.scanRuns;
   else if (scan.state !== "ready") searchBlocked = tr.app.afterScan;
+  else if (catalogCheck !== null) searchBlocked = tr.app.catalogChecking;
 
   const catalogOn = isSourceEnabled(
     "microsoft-update-catalog",
@@ -715,11 +752,20 @@ export function App() {
     deeperBlocked = tr.app.catalogOff;
   }
 
+  // Opening a device the Catalog has not reached yet checks it there, once per scan.
+  const pendingId = shownView?.check === "catalogPending" ? shownView.device.id : null;
+  const canCheckCatalog = deeperBlocked === null && catalogCheck === null && !jobRunning;
+  useEffect(() => {
+    if (pendingId === null || !canCheckCatalog || catalogTried.current.has(pendingId)) return;
+    checkInCatalog(pendingId);
+  }, [pendingId, canCheckCatalog, checkInCatalog]);
+
   // A managed PC only reports (D9); a read-only one shows the inventory only (D15).
   const installHidden = system === null || system.managed || system.readOnly;
   let installBlocked: string | null = null;
   if (jobRunning) installBlocked = JOB_RUNS;
   else if (searching) installBlocked = tr.common.searchRuns;
+  else if (catalogCheck !== null) installBlocked = tr.app.catalogChecking;
   else if (scanning) installBlocked = tr.common.scanRuns;
   // A found update installs on its own once no scan, search or job runs.
   const autoInstall = autoInstallReady(appUpdate, autoUpdate, installBlocked !== null);
@@ -968,6 +1014,7 @@ export function App() {
         names={names}
         deeperBlocked={deeperBlocked}
         deeperRunning={deeperRunning}
+        catalogChecking={catalogCheck === shownView.device.id}
         onSearchDeeper={() => requestSearch({ kind: "device", id: shownView.device.id })}
         allowlist={allowlist.state === "ready" ? allowlist.value : []}
         onOpenLink={openLink}

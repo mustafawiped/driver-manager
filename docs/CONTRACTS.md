@@ -2673,6 +2673,10 @@ pub enum CheckState {
     /// At least one planned source did not finish for this device: it failed, ran out of
     /// budget, or left a capped Catalog list (D22). Answers are "search incomplete".
     Partial,
+    /// Every other planned source finished, and the Microsoft Update Catalog did not reach
+    /// the device (a Quick check's time ran out). No warning and no "up to date" mark:
+    /// opening the device checks it in the Catalog alone.
+    CatalogPending,
     /// Every planned source finished for this device with complete results.
     Complete,
 }
@@ -3301,7 +3305,8 @@ pub struct SearchRequest {
 #[ts(export)]
 pub enum SearchDepth {
     /// Network sources ask only for devices in the often updated classes, in the network
-    /// budget (5 minutes).
+    /// budget (5 minutes). A device the Catalog did not reach in it is checked there when
+    /// the user opens it.
     #[default]
     Quick,
     /// Network sources ask for every searched device, with no time limit: the search

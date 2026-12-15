@@ -162,7 +162,7 @@ export function SearchStrip({
       {run.sources.length === 0 ? null : (
         <ul className="search-sources" aria-label={tr.search.sourcesLabel}>
           {run.sources.map((progress) => {
-            const state = sourceState(progress, run.phase);
+            const state = sourceState(progress, run.phase, run.scope);
             const Icon = STATE_ICONS[state];
             const tone = STATE_TONES[state];
             return (
@@ -171,7 +171,7 @@ export function SearchStrip({
                   <Icon size={14} className={state === "running" ? "spin" : undefined} />
                 </span>
                 <span className="search-source-name">{names(progress.id)}</span>
-                <span className="search-source-state">{sourceStateText(progress, run.phase)}</span>
+                <span className="search-source-state">{sourceStateText(progress, run.phase, run.scope)}</span>
               </li>
             );
           })}

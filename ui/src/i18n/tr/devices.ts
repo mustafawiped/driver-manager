@@ -49,6 +49,8 @@ export const devices = {
   summarySearching: "Güncellemeler aranıyor.",
   summaryNotChecked: (n: number) => `${formatCount(n)} cihaz denetlenmedi.`,
   summaryPartial: (n: number) => `${formatCount(n)} cihaz yalnızca kısmen denetlendi.`,
+  summaryCatalogPending: (n: number) =>
+    `${formatCount(n)} cihaza Microsoft Update Catalog'da henüz bakılmadı; birini açınca bakılır.`,
   noSearchYet: "Henüz güncelleme araması yapılmadı.",
 
   // Notes under a device's badge.

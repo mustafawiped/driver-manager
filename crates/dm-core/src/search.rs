@@ -35,6 +35,10 @@ pub enum CheckState {
     /// At least one planned source did not finish for this device: it failed, ran out of
     /// budget, or left a capped Catalog list (D22). Answers are "search incomplete".
     Partial,
+    /// Every other planned source finished, and the Microsoft Update Catalog did not reach
+    /// the device (a Quick check's time ran out). No warning and no "up to date" mark:
+    /// opening the device checks it in the Catalog alone.
+    CatalogPending,
     /// Every planned source finished for this device with complete results.
     Complete,
 }
@@ -52,6 +56,12 @@ impl CheckState {
             Self::NotCheckedYet
         } else if coverage.iter().all(|c| c.state == CoverageState::Complete) {
             Self::Complete
+        } else if coverage.iter().all(|c| {
+            c.state == CoverageState::Complete
+                || (c.source == SourceId::MicrosoftUpdateCatalog
+                    && c.state == CoverageState::NotReached)
+        }) {
+            Self::CatalogPending
         } else {
             Self::Partial
         }
@@ -261,5 +271,25 @@ mod tests {
         assert_eq!(state(&[Complete, NotReached]), CheckState::Partial);
         assert_eq!(state(&[Complete, Partial]), CheckState::Partial);
         assert_eq!(state(&[Failed]), CheckState::Partial);
+        // Windows Update done, the Catalog not reached: only the Catalog is still to ask.
+        let pending = [
+            coverage(Complete),
+            SourceCoverage {
+                source: SourceId::MicrosoftUpdateCatalog,
+                ..coverage(NotReached)
+            },
+        ];
+        assert_eq!(
+            CheckState::from_coverage(&pending),
+            CheckState::CatalogPending
+        );
+        let failed = [
+            coverage(Failed),
+            SourceCoverage {
+                source: SourceId::MicrosoftUpdateCatalog,
+                ..coverage(NotReached)
+            },
+        ];
+        assert_eq!(CheckState::from_coverage(&failed), CheckState::Partial);
     }
 }

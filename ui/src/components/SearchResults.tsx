@@ -111,6 +111,8 @@ interface SearchResultsProps {
   deeperBlocked: string | null;
   /** A deeper search for this device is the one running. */
   deeperRunning: boolean;
+  /** The device is being checked in the Microsoft Update Catalog alone (`catalogPending`). */
+  catalogChecking?: boolean;
   onSearchDeeper(): void;
 }
 
@@ -119,7 +121,16 @@ interface SearchResultsProps {
  * reasons, the other candidates, the opt-in for drivers built for older Windows, the
  * all-candidates view, why no driver is offered, what each source covered, and "Search deeper".
  */
-export function SearchResults({ view, actions, detail, names, deeperBlocked, deeperRunning, onSearchDeeper }: SearchResultsProps) {
+export function SearchResults({
+  view,
+  actions,
+  detail,
+  names,
+  deeperBlocked,
+  deeperRunning,
+  catalogChecking = false,
+  onSearchDeeper,
+}: SearchResultsProps) {
   const [showOlder, setShowOlder] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const deeperId = useId();
@@ -133,6 +144,13 @@ export function SearchResults({ view, actions, detail, names, deeperBlocked, dee
       <h2 id={`${deeperId}-title`} className="section-title">
         {tr.results.title}
       </h2>
+
+      {catalogChecking ? (
+        <p className="catalog-checking" role="status">
+          <LoaderCircle className="spin" size={14} />
+          {tr.results.catalogChecking}
+        </p>
+      ) : null}
 
       {!searched ? (
         <p className="empty-note">{tr.results.check.notSearchedDetail}</p>

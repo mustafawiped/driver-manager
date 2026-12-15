@@ -87,7 +87,8 @@ pub struct SearchRequest {
 pub enum SearchDepth {
     /// The Catalog and the other network sources ask only for devices whose drivers are
     /// often updated (graphics, audio, network, Bluetooth, camera, vendor system drivers),
-    /// in the network budget (5 minutes).
+    /// in the network budget (5 minutes). A device the Catalog did not reach in it is
+    /// checked there when the user opens it.
     #[default]
     Quick,
     /// The network sources ask for every searched device, generic drivers included, with

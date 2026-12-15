@@ -24,6 +24,7 @@ export const app = {
   readOnlyChanges: "Bu bilgisayar x64 değil; bu yüzden uygulama hiçbir şeyi değiştirmez.",
   afterScan: "Başarılı bir taramadan sonra kullanılabilir.",
   catalogOff: "Daha derin aramak için Ayarlar'da Microsoft Update Catalog'u açın.",
+  catalogChecking: "Bir cihaz Microsoft Update Catalog'da kontrol ediliyor.",
 
   /** Accepting the privacy notice when the settings could not be read. */
   settingsUnread: "Ayarlar okunamadı, bu yüzden yanıtınız kaydedilemiyor. Biraz sonra yeniden deneyin.",
@@ -46,7 +47,7 @@ export const app = {
   searching: "Aranıyor…",
   quickCheck: "Hızlı kontrol",
   quickCheckTitle:
-    "Yalnızca sık güncellenen cihazlara bakar (ekran kartı, ses, ağ, Bluetooth, kamera, üretici sistem sürücüleri); en çok 5 dakika. Hiçbir şey indirilmez veya kurulmaz.",
+    "Yalnızca sık güncellenen cihazlara bakar (ekran kartı, ses, ağ, Bluetooth, kamera, üretici sistem sürücüleri); en çok 5 dakika. Microsoft Update Catalog'un yetişemediği cihazlar açılınca kontrol edilir. Hiçbir şey indirilmez veya kurulmaz.",
   detailedCheck: "Detaylı kontrol",
   detailedCheckTitle:
     "Her cihaza, Windows'un genel sürücüsünü kullananlara da bakar; bugün ya da dün kontrol edilenleri (sık güncellenenler dışında) yeniden sormaz. Süre sınırı yoktur; her kaynak bitene ya da siz durdurana kadar sürer. Hiçbir şey indirilmez veya kurulmaz.",

@@ -54,6 +54,8 @@ interface DeviceDetailProps {
   deeperBlocked: string | null;
   /** The running search is a deeper search for this device. */
   deeperRunning: boolean;
+  /** The device is being checked in the Microsoft Update Catalog alone. */
+  catalogChecking?: boolean;
   onSearchDeeper(): void;
   /** Hosts `open_link` may open; vendor links elsewhere are shown but not offered. */
   allowlist: readonly AllowedHost[];
@@ -79,6 +81,7 @@ export function DeviceDetail({
   names,
   deeperBlocked,
   deeperRunning,
+  catalogChecking = false,
   onSearchDeeper,
   allowlist,
   onOpenLink,
@@ -174,6 +177,7 @@ export function DeviceDetail({
           names={names}
           deeperBlocked={deeperBlocked}
           deeperRunning={deeperRunning}
+          catalogChecking={catalogChecking}
           onSearchDeeper={onSearchDeeper}
         />
 

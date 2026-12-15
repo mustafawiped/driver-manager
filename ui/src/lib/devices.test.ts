@@ -253,6 +253,14 @@ describe("notes", () => {
     expect(statusNote(view({}, { status: "missingDriver" }))).toBeNull();
   });
 
+  it("says a device the Catalog has not reached yet is checked there when opened, with no warning", () => {
+    const pending = view({ name: "gpu" }, { status: "unknown", check: "catalogPending" });
+    expect(statusNote(pending)).toBe(tr.results.check.catalogPendingDetail);
+    const summary = inventorySummary([pending, view({ name: "x" }, { status: "upToDate", check: "complete" })]);
+    expect(summary.map((s) => s.text)).toContain(t.summaryCatalogPending(1));
+    expect(summary.some((s) => s.kind === "finding")).toBe(false);
+  });
+
   it("explains why a touchpad's in-box mouse collection is not Sürücü gerekmiyor", () => {
     const parent = "ACPI\\MSNB0001\\4&38b8bff3&0";
     const pad = view({ name: "HID touch pad", className: "HIDClass", parent, hardwareIds: ["HID\\VID_06CB&UP:000D_U:0005", "HID_DEVICE_UP:000D_U:0005"] });

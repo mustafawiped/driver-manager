@@ -158,23 +158,40 @@ function finishSource(sources: SourceProgress[], report: SourceReport): SourcePr
 export type SourceState = "running" | "done" | "incomplete" | "stopped" | "skipped" | "failed";
 
 /**
- * One source's end state, from its report. "Incomplete" when it finished but some devices
- * are partial, failed or were not reached: the strip never calls that "done" (D40).
+ * The Catalog in a Quick check ran out of time with nothing else short: the devices it did
+ * not reach are checked one by one when opened (`catalogPending`), so this is no warning.
  */
-export function sourceState(progress: SourceProgress, runPhase: RunPhase): SourceState {
+function quickCatalogLeftover(r: SourceReport, scope: SearchScope | undefined): boolean {
+  return (
+    scope?.kind === "all" &&
+    scope.depth === "quick" &&
+    r.source === "microsoft-update-catalog" &&
+    r.stopped === "outOfTime" &&
+    r.devicesPartial + r.devicesFailed === 0 &&
+    r.devicesNotReached > 0
+  );
+}
+
+/**
+ * One source's end state, from its report. "Incomplete" when it finished but some devices
+ * are partial, failed or were not reached: the strip never calls that "done" (D40). The
+ * one exception is the Catalog's leftover in a Quick check (`quickCatalogLeftover`).
+ */
+export function sourceState(progress: SourceProgress, runPhase: RunPhase, scope?: SearchScope): SourceState {
   const r = progress.report;
   if (r === null) return runPhase === "running" ? "running" : "stopped";
   if (r.outcome.state === "failed") return "failed";
   if (r.outcome.state === "skipped") return "skipped";
+  if (quickCatalogLeftover(r, scope)) return "done";
   if (r.stopped !== null) return "stopped";
   if (r.devicesPartial + r.devicesFailed + r.devicesNotReached > 0) return "incomplete";
   return "done";
 }
 
 /** The source's line in the strip and the overview: one short, plain phrase. */
-export function sourceStateText(progress: SourceProgress, runPhase: RunPhase): string {
+export function sourceStateText(progress: SourceProgress, runPhase: RunPhase, scope?: SearchScope): string {
   const r = progress.report;
-  const state = sourceState(progress, runPhase);
+  const state = sourceState(progress, runPhase, scope);
   switch (state) {
     case "running":
       return tr.search.running;
@@ -195,6 +212,7 @@ export function sourceStateText(progress: SourceProgress, runPhase: RunPhase): s
     }
     case "done":
       if (r === null) return tr.search.done;
+      if (quickCatalogLeftover(r, scope)) return tr.search.quickCatalog(r.devicesComplete, r.devicesNotReached);
       return r.devicesTooManyResults > 0
         ? tr.search.doneNewestOnly(r.devicesPlanned, r.devicesTooManyResults)
         : tr.search.doneFor(r.devicesPlanned);
@@ -203,7 +221,7 @@ export function sourceStateText(progress: SourceProgress, runPhase: RunPhase): s
 
 /** Every source that started finished for every device it was asked about. */
 export function runComplete(run: SearchRun): boolean {
-  return run.phase === "finished" && run.sources.length > 0 && run.sources.every((s) => sourceState(s, run.phase) === "done");
+  return run.phase === "finished" && run.sources.length > 0 && run.sources.every((s) => sourceState(s, run.phase, run.scope) === "done");
 }
 
 /**
@@ -218,9 +236,12 @@ export function runSummary(run: SearchRun, names: (id: SourceId) => string): str
     return kept > 0 ? `${what} ${tr.search.keptBefore(kept)}` : what;
   }
   if (run.sources.length === 0) return `${took}${tr.search.noSource}`;
-  if (runComplete(run)) return `${took}${tr.search.complete}`;
-  const done = run.sources.filter((s) => sourceState(s, run.phase) === "done").map((s) => names(s.id));
-  const short = run.sources.filter((s) => sourceState(s, run.phase) !== "done").map((s) => names(s.id));
+  if (runComplete(run)) {
+    const left = run.sources.find((s) => s.report !== null && quickCatalogLeftover(s.report, run.scope))?.report;
+    return `${took}${left ? tr.search.completeQuickCatalog(left.devicesNotReached) : tr.search.complete}`;
+  }
+  const done = run.sources.filter((s) => sourceState(s, run.phase, run.scope) === "done").map((s) => names(s.id));
+  const short = run.sources.filter((s) => sourceState(s, run.phase, run.scope) !== "done").map((s) => names(s.id));
   const finished = done.length === 0 ? "" : tr.search.finishedNames(joinNames(done));
   return `${took}${finished}${tr.search.shortNames(joinNames(short))}`;
 }
@@ -242,6 +263,6 @@ export function runStopped(run: SearchRun): boolean {
 }
 
 /** What the live region says when a source finishes, so progress is heard, not only seen. */
-export function sourceAnnouncement(progress: SourceProgress, name: string): string {
-  return `${name}: ${sourceStateText(progress, "finished")}.`;
+export function sourceAnnouncement(progress: SourceProgress, name: string, scope?: SearchScope): string {
+  return `${name}: ${sourceStateText(progress, "finished", scope)}.`;
 }

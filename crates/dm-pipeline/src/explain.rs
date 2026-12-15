@@ -628,7 +628,10 @@ pub(crate) fn no_driver(
     scored: &[Scored],
     check: CheckState,
 ) -> Option<NoDriverExplanation> {
-    if !matches!(check, CheckState::Partial | CheckState::Complete) {
+    if !matches!(
+        check,
+        CheckState::Partial | CheckState::CatalogPending | CheckState::Complete
+    ) {
         return None;
     }
     let missing = has_missing_driver(device);
@@ -677,7 +680,7 @@ pub(crate) fn no_driver(
     Some(NoDriverExplanation {
         reason,
         provisional: reason != NoDriverReason::InboxIsBest,
-        incomplete: check == CheckState::Partial,
+        incomplete: matches!(check, CheckState::Partial | CheckState::CatalogPending),
         evidence: scored.iter().filter_map(|s| rejection(device, s)).collect(),
     })
 }

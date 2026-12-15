@@ -2483,7 +2483,12 @@ mutex because a running job is awaited.
   deadline and the search's cancel flag, D37) instead of a fixed timeout. The
   WUA budget comes from measurement (the prototype's search took 38 s), not
   from a fixed 5 minutes (it gets 5 minutes); the network sources get 5 minutes
-  in a Quick check (`SearchDepth`). A Detailed check has no time limit: it
+  in a Quick check (`SearchDepth`). The Catalog answers only about 4 searches a
+  minute (9.2), so a Quick check does not reach every often updated device
+  there. Those devices show no "up to date" mark and no warning, and opening one
+  checks it in the Catalog alone (`SearchRequest::sources`; the other sources'
+  results for the device are kept, `keep_other_sources`). A Detailed check
+  has no time limit: it
   waits until every source finishes or the user stops it; single requests
   keep their own timeouts. A
   source works through its devices in priority order and keeps what it

@@ -37,6 +37,8 @@ export const search = {
   outOfTime: "out of time",
   stopped: (why: string) => `Stopped, ${why}`,
   stoppedMissed: (why: string, n: number) => `Stopped, ${why}: ${count(n, "device")} not reached`,
+  quickCatalog: (done: number, left: number) =>
+    `${count(done, "device")} checked; the other ${count(left, "device")} are checked when opened`,
   incomplete: "Incomplete",
   incompleteFor: (n: number) => `Incomplete for ${count(n, "device")}`,
   done: "Done",
@@ -50,6 +52,8 @@ export const search = {
   keptBefore: (n: number) => `Before the search stopped, results came for ${count(n, "device")}.`,
   noSource: "No source was asked: every suitable source is turned off.",
   complete: "Every source finished for every device it was asked about.",
+  completeQuickCatalog: (n: number) =>
+    `The often updated devices were checked. The ${count(n, "device")} the Microsoft Update Catalog did not reach are checked there when opened.`,
   finishedNames: (names: string) => `${names} finished. `,
   shortNames: (names: string) => `${names} did not finish for every device, so some answers are not final.`,
   /** The last word of a list of names: "Dell, HP and Lenovo". */

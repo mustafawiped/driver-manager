@@ -24,6 +24,7 @@ export const app = {
   readOnlyChanges: "This PC is not x64, so the app changes nothing.",
   afterScan: "Available after a successful scan.",
   catalogOff: "To search deeper, turn on the Microsoft Update Catalog in Settings.",
+  catalogChecking: "A device is being checked in the Microsoft Update Catalog.",
 
   /** Accepting the privacy notice when the settings could not be read. */
   settingsUnread: "The settings could not be read, so your answer cannot be saved. Try again a little later.",
@@ -46,7 +47,7 @@ export const app = {
   searching: "Searching…",
   quickCheck: "Quick check",
   quickCheckTitle:
-    "Looks only at often updated devices (graphics, audio, network, Bluetooth, camera, vendor system drivers); up to 5 minutes. Nothing is downloaded or installed.",
+    "Looks only at often updated devices (graphics, audio, network, Bluetooth, camera, vendor system drivers); up to 5 minutes. Devices the Microsoft Update Catalog does not reach are checked when opened. Nothing is downloaded or installed.",
   detailedCheck: "Detailed check",
   detailedCheckTitle:
     "Looks at every device, those on Windows' generic drivers too; does not ask again for devices checked today or yesterday (except often updated ones). It has no time limit: it runs until every source finishes or you stop it. Nothing is downloaded or installed.",

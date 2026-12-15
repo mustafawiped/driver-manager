@@ -44,6 +44,8 @@ export const CHECK_META: Readonly<Record<CheckState, CheckMeta>> = {
   leftOut: { label: T.check.leftOut, detail: T.check.leftOutDetail },
   // True both while a search runs (some sources have answered) and after it (some never did).
   partial: { label: T.check.partial, detail: T.check.partialDetail },
+  // Only the Catalog is still to ask (a Quick check's time ran out): no warning, no tick.
+  catalogPending: { label: null, detail: T.check.catalogPendingDetail },
   complete: { label: null, detail: T.check.completeDetail },
 };
 

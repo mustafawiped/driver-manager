@@ -4,4 +4,4 @@
  * How far the search got for one device, over all sources planned for it. The device
  * list shows it next to the badge.
  */
-export type CheckState = "notSearched" | "notCheckedYet" | "leftOut" | "partial" | "complete";
+export type CheckState = "notSearched" | "notCheckedYet" | "leftOut" | "partial" | "catalogPending" | "complete";

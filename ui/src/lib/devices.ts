@@ -274,6 +274,9 @@ export function inventorySummary(views: readonly DeviceView[], searching = false
     });
   }
 
+  const catalogPending = views.filter((v) => v.check === "catalogPending").length;
+  if (catalogPending > 0) sentences.push({ kind: "note", text: t.summaryCatalogPending(catalogPending), filter: null });
+
   if (!searchHasRun(views)) sentences.push({ kind: "note", text: t.noSearchYet, filter: null });
   return sentences;
 }

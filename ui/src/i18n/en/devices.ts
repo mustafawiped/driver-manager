@@ -50,6 +50,8 @@ export const devices = {
   summarySearching: "Searching for updates.",
   summaryNotChecked: (n: number) => `${count(n, "device")} not checked.`,
   summaryPartial: (n: number) => `${count(n, "device")} only partly checked.`,
+  summaryCatalogPending: (n: number) =>
+    `${count(n, "device")} not yet checked in the Microsoft Update Catalog; opening one checks it.`,
   noSearchYet: "No update search yet.",
 
   // Notes under a device's badge.

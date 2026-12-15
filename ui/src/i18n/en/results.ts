@@ -15,6 +15,8 @@ export const results = {
     notSearchedDetail: "No update search yet.",
     notCheckedYet: "Not checked yet",
     notCheckedYetDetail: "The search has not reached this device yet.",
+    catalogPendingDetail:
+      "The Quick check's Microsoft Update Catalog search did not reach this device; opening it checks it in the Catalog alone.",
     leftOut: "Not searched",
     leftOutDetail:
       "Left out of the search: it needs no driver, is a software device, or none of the enabled sources covers it.",
@@ -192,6 +194,7 @@ export const results = {
     "A deeper search asks the Microsoft Update Catalog about this device at every ID level and for every Windows version, going past where the normal search stops. It takes longer.",
   deeper: "Search deeper",
   deeperRunning: "Searching deeper…",
+  catalogChecking: "Checking the Microsoft Update Catalog…",
 
   selected: "Selected for install",
   notes: "Notes",

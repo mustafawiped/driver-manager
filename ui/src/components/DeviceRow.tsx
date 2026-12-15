@@ -82,7 +82,7 @@ export const DeviceRow = memo(function DeviceRow({
   const { head, tail } = splitNameSuffix(name);
   const conditions = deviceConditions(device.state);
   const first = conditions[0];
-  const badge = view.status === "unknown" && !searched ? null : view.status;
+  const badge = view.status === "unknown" && (!searched || view.check === "catalogPending") ? null : view.status;
   // An "Unknown" badge says why it is unknown (CHECK_META's row label); other
   // badges keep their words and the check state goes on the meta line.
   // A device left out of the search says so, with the reason in its tooltip, even when its

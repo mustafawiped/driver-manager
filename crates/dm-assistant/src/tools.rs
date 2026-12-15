@@ -433,7 +433,7 @@ fn update_word(view: &DeviceView) -> &'static str {
             CheckState::NotSearched => "notSearched",
             CheckState::NotCheckedYet => "notCheckedYet",
             CheckState::LeftOut => "leftOut",
-            CheckState::Partial => "incomplete",
+            CheckState::Partial | CheckState::CatalogPending => "incomplete",
             CheckState::Complete => "unconfirmed",
         },
     }

@@ -6,6 +6,8 @@
 //   searching          a slow search, streaming (about 45 s), started on load
 //   searched           a complete search, started on load and done in about 2 s
 //   search-incomplete  the Catalog runs out of time, one device fails, capped lists
+//   search-quick-short the Catalog runs out of time and nothing fails: opening a device it
+//                      did not reach checks it there
 //   search-offline     Windows Update and the Catalog fail on the network
 //   search-failed      search_updates rejects partway through
 //   sources            the Settings view
@@ -146,7 +148,7 @@ const INSTALL_STATES: readonly FixtureState[] = [
 ];
 
 const SEARCH_STATES: readonly FixtureState[] = [
-  "searching", "searched", "search-incomplete", "search-offline", "search-failed", ...INSTALL_STATES, "assistant-reply",
+  "searching", "searched", "search-incomplete", "search-quick-short", "search-offline", "search-failed", ...INSTALL_STATES, "assistant-reply",
 ];
 
 /** The assistant is on and has a key when the preview starts. */
@@ -180,6 +182,7 @@ const SCENARIOS: Partial<Record<FixtureState, SearchScenario>> = {
   searching: "slow",
   searched: "complete",
   "search-incomplete": "incomplete",
+  "search-quick-short": "quickShort",
   "search-offline": "offline",
   "search-failed": "rejected",
 };

@@ -15,7 +15,7 @@ import type { SystemInfo } from "../bindings/SystemInfo";
 export const FIXTURE_STATES = [
   "default", "managed", "readonly", "error", "empty", "loading", "statuses",
   // Phase 3: the privacy notice, a search in progress and its endings, and the Settings view.
-  "first-run", "searching", "searched", "search-incomplete", "search-offline", "search-failed", "sources",
+  "first-run", "searching", "searched", "search-incomplete", "search-quick-short", "search-offline", "search-failed", "sources",
   // Phases 4 and 5: installs and their endings, the restore-point states, History and Log.
   "install", "install-failed", "install-denied", "install-slow", "restore-off", "restore-recent", "restore-unknown",
   "history", "log",

@@ -79,4 +79,5 @@ export const overview = {
   countIncomplete: "incomplete",
   countFailed: "failed",
   countNotReached: "not reached",
+  countCheckedWhenOpened: "checked when opened",
 } as const;

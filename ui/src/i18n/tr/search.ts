@@ -37,6 +37,8 @@ export const search = {
   outOfTime: "süre doldu",
   stopped: (why: string) => `Durdu, ${why}`,
   stoppedMissed: (why: string, n: number) => `Durdu, ${why}: ${formatCount(n)} cihaza ulaşılamadı`,
+  quickCatalog: (done: number, left: number) =>
+    `${formatCount(done)} cihaz kontrol edildi; kalan ${formatCount(left)} cihaz açılınca kontrol edilir`,
   incomplete: "Eksik",
   incompleteFor: (n: number) => `${formatCount(n)} cihaz için eksik`,
   done: "Tamamlandı",
@@ -50,6 +52,8 @@ export const search = {
   keptBefore: (n: number) => `Arama durmadan önce ${formatCount(n)} cihaz için sonuç geldi.`,
   noSource: "Hiçbir kaynağa sorulmadı: uygun kaynakların hepsi kapalı.",
   complete: "Her kaynak, sorulduğu her cihaz için tamamlandı.",
+  completeQuickCatalog: (n: number) =>
+    `Sık güncellenen cihazlar kontrol edildi. Microsoft Update Catalog'un yetişemediği ${formatCount(n)} cihaz, açılınca Catalog'da kontrol edilir.`,
   finishedNames: (names: string) => `${names} tamamlandı. `,
   shortNames: (names: string) => `${names} her cihaz için tamamlanmadı; bu yüzden bazı yanıtlar kesin değil.`,
   /** The last word of a list of names: "Dell, HP ve Lenovo". */

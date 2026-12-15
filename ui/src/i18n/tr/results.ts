@@ -8,6 +8,8 @@ export const results = {
     notSearchedDetail: "Henüz güncelleme araması yapılmadı.",
     notCheckedYet: "Henüz denetlenmedi",
     notCheckedYetDetail: "Arama bu cihaza henüz ulaşmadı.",
+    catalogPendingDetail:
+      "Hızlı kontrolde Microsoft Update Catalog bu cihaza yetişemedi; cihazı açınca yalnızca Catalog'da kontrol edilir.",
     leftOut: "Arama dışı",
     leftOutDetail:
       "Aramanın dışında bırakıldı: sürücü gerektirmiyor, bir yazılım cihazı ya da açık kaynakların hiçbiri onu kapsamıyor.",
@@ -185,6 +187,7 @@ export const results = {
     "Daha derin arama, Microsoft Update Catalog'a bu cihazı her kimlik düzeyinde ve her Windows sürümü için sorar; normal aramanın durduğu yerin ötesine geçer. Daha uzun sürer.",
   deeper: "Daha derin ara",
   deeperRunning: "Daha derin aranıyor…",
+  catalogChecking: "Microsoft Update Catalog'da kontrol ediliyor…",
 
   selected: "Kurulum için seçildi",
   notes: "Notlar",

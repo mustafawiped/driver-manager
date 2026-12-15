@@ -96,7 +96,9 @@ const NO_LIMIT: Duration = Duration::from_secs(365 * 24 * 60 * 60);
 
 impl SearchConfig {
     /// A source's time limit; `None` in a Detailed check, which waits until every source
-    /// finishes or the user stops it. Single requests keep their own timeouts (dm-net).
+    /// finishes or the user stops it. A Quick check stays short: the devices the Catalog
+    /// does not reach in it are checked one by one when the user opens them (a search for
+    /// that device and the Catalog only). Single requests keep their own timeouts (dm-net).
     pub fn budget_for(&self, source: SourceId, depth: SearchDepth) -> Option<Duration> {
         if depth == SearchDepth::Detailed {
             None
@@ -254,18 +256,28 @@ fn key(id: &DeviceId) -> String {
     id.0.to_ascii_uppercase()
 }
 
+/// What one device's outcome was judged from: each source's coverage and drafts. A
+/// search that asks only some sources keeps the others' from here.
+#[derive(Debug, Clone, Default)]
+struct Inputs {
+    coverage: BTreeMap<SourceId, SourceCoverage>,
+    drafts: BTreeMap<SourceId, Vec<SourcedDraft>>,
+}
+
 /// The stored results of the latest searches for one scan.
 #[derive(Debug, Default)]
 struct Stored {
     generation: u64,
     devices: HashMap<String, DeviceOutcome>,
+    inputs: HashMap<String, Inputs>,
     /// Candidate ID to device key.
     candidates: HashMap<CandidateId, String>,
 }
 
 impl Stored {
-    fn put(&mut self, outcome: DeviceOutcome) {
+    fn put(&mut self, outcome: DeviceOutcome, inputs: Inputs) {
         let device = key(&outcome.update.device_id);
+        self.inputs.insert(device.clone(), inputs);
         if let Some(old) = self.devices.get(&device) {
             for c in &old.candidates {
                 self.candidates.remove(&c.candidate.id);
@@ -462,12 +474,13 @@ impl SearchState {
             ..Stored::default()
         };
         let mut kept = 0;
+        let mut inputs = previous.inputs;
         for (device, outcome) in previous.devices {
             if before
                 .get(&device)
                 .is_some_and(|d| after.get(&device) == Some(d))
             {
-                stored.put(outcome);
+                stored.put(outcome, inputs.remove(&device).unwrap_or_default());
                 kept += 1;
             }
         }
@@ -491,7 +504,7 @@ impl SearchState {
         };
     }
 
-    fn store(&self, generation: u64, outcome: DeviceOutcome) {
+    fn store(&self, generation: u64, outcome: DeviceOutcome, inputs: Inputs) {
         let mut stored = self.results.write().unwrap_or_else(PoisonError::into_inner);
         if generation < stored.generation {
             // A search of an older scan finished after a rescan: its verdicts compare
@@ -504,7 +517,30 @@ impl SearchState {
                 ..Stored::default()
             };
         }
-        stored.put(outcome);
+        stored.put(outcome, inputs);
+    }
+
+    /// A search that asks only some sources (`SearchRequest::sources`) keeps what the
+    /// other sources found for each device in scope, so the device is judged on all of it.
+    fn keep_other_sources(&self, scope: &mut [DeviceRun], asked: &[SourceId], generation: u64) {
+        let stored = self.results.read().unwrap_or_else(PoisonError::into_inner);
+        if stored.generation != generation {
+            return;
+        }
+        for run in scope {
+            let Some(inputs) = stored.inputs.get(&key(&run.device.id)) else {
+                continue;
+            };
+            for (source, coverage) in &inputs.coverage {
+                if asked.contains(source) || run.coverage.contains_key(source) {
+                    continue;
+                }
+                run.coverage.insert(*source, coverage.clone());
+                if let Some(drafts) = inputs.drafts.get(source) {
+                    run.drafts.insert(*source, drafts.clone());
+                }
+            }
+        }
     }
 
     /// `search_updates`. Fails with `InvalidInput` until the privacy notice is accepted
@@ -529,7 +565,10 @@ impl SearchState {
             *running = Some(cancel.clone());
         }
         let _guard = RunningGuard(self);
-        let plan = Plan::new(&input)?;
+        let mut plan = Plan::new(&input)?;
+        if let Some(asked) = &input.request.sources {
+            self.keep_other_sources(&mut plan.scope, asked, input.generation);
+        }
         let started = Instant::now();
         tracing::info!(
             devices = plan.scope.len(),
@@ -1107,7 +1146,11 @@ impl Aggregator<'_> {
             run.coverage.values().cloned().collect(),
         );
         let update = outcome.update.clone();
-        self.state.store(self.generation, outcome);
+        let inputs = Inputs {
+            coverage: run.coverage.clone(),
+            drafts: run.drafts.clone(),
+        };
+        self.state.store(self.generation, outcome, inputs);
         if self.devices[index].last.as_ref() != Some(&update) {
             self.devices[index].last = Some(update.clone());
             self.emit(SearchEvent::DeviceUpdated(update));
@@ -1649,11 +1692,12 @@ mod tests {
     #[tokio::test]
     async fn a_source_that_ignores_its_budget_is_cut_off() {
         let devices: Vec<Device> = (0..3).map(|i| missing(&format!(r"PCI\D{i}\1"))).collect();
-        let mut stuck = Fake::new(SourceId::MicrosoftUpdateCatalog);
+        // The Catalog has no time limit (`budget_for`); Windows Update keeps one.
+        let mut stuck = Fake::new(SourceId::WindowsUpdate);
         stuck.respects_budget = false;
         stuck.delay = Duration::from_millis(300);
         let mut input = input(devices.clone(), vec![Arc::new(stuck)]);
-        input.config.network_budget = Duration::from_millis(450);
+        input.config.windows_update_budget = Duration::from_millis(450);
         let started = Instant::now();
         let summary = SearchState::new().run(input, recorder().0).await.unwrap();
         assert!(
@@ -1661,7 +1705,7 @@ mod tests {
             "{:?}",
             started.elapsed()
         );
-        let r = report(&summary, SourceId::MicrosoftUpdateCatalog);
+        let r = report(&summary, SourceId::WindowsUpdate);
         assert_eq!(r.stopped, Some(StopReason::OutOfTime));
         assert_eq!(r.devices_complete, 1);
         assert_eq!(r.devices_not_reached, 2);
@@ -2172,6 +2216,36 @@ mod tests {
                 .all(|r| r.outcome == SourceOutcome::Ok)
         );
         assert_eq!(max.load(Ordering::SeqCst), 4);
+    }
+
+    #[tokio::test]
+    async fn a_catalog_only_search_keeps_the_other_sources_results() {
+        let a = missing(r"PCI\A\1");
+        let state = SearchState::new();
+        let snapshot = input(vec![a.clone()], vec![]).snapshot;
+        let wu = Arc::new(Fake::new(SourceId::WindowsUpdate).with(&a, vec![draft("upd")]));
+        let catalog = Arc::new(Fake::new(SourceId::MicrosoftUpdateCatalog).with(&a, vec![]));
+        state
+            .run(input(vec![a.clone()], vec![wu, catalog]), recorder().0)
+            .await
+            .unwrap();
+        let before = state.device_detail(Some((1, &snapshot)), &a.id).unwrap();
+        assert_eq!(before.candidates.len(), 1);
+        assert_eq!(before.coverage.len(), 2);
+
+        // Opening the device asks the Catalog alone; Windows Update's driver stays.
+        let catalog = Arc::new(Fake::new(SourceId::MicrosoftUpdateCatalog).with(&a, vec![]));
+        let mut only = input(vec![a.clone()], vec![catalog.clone()]);
+        only.request.devices = Some(vec![a.id.clone()]);
+        only.request.sources = Some(vec![SourceId::MicrosoftUpdateCatalog]);
+        let summary = state.run(only, recorder().0).await.unwrap();
+        assert_eq!(catalog.asked(), vec![vec![a.id.clone()]]);
+        assert_eq!(summary.sources.len(), 1);
+        let after = state.device_detail(Some((1, &snapshot)), &a.id).unwrap();
+        assert_eq!(after.candidates.len(), 1);
+        assert_eq!(after.coverage.len(), 2);
+        assert_eq!(after.view.status, DeviceStatus::UpdateAvailable);
+        assert_eq!(after.view.check, CheckState::Complete);
     }
 
     #[tokio::test]
