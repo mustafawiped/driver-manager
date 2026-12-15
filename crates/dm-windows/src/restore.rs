@@ -543,8 +543,14 @@ mod tests {
     #[test]
     fn status_reads_without_elevation() {
         let status = WindowsRestorePoints::new().status().expect("status");
-        // System Protection state is in the registry of every Windows 10/11 install.
-        assert!(status.enabled.is_some(), "{status:?}");
+        // System Protection state is in the registry of every Windows 10/11 install. Windows
+        // Server (the CI runners) has no System Restore, so there it may be unknown.
+        let server = crate::reg::string(
+            r"SOFTWARE\Microsoft\Windows NT\CurrentVersion",
+            "InstallationType",
+        )
+        .is_some_and(|t| t == "Server");
+        assert!(server || status.enabled.is_some(), "{status:?}");
         if !crate::token::current_process_is_elevated() {
             assert_eq!(status.last_created, None);
         }
