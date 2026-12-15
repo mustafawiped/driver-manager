@@ -2,10 +2,30 @@
 
 #![cfg(windows)]
 
-use dm_core::{
-    ipc::ScanOptions, platform::HardwareInventory, signature::SignatureKind, system::Arch,
+use std::{
+    path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant},
 };
-use dm_windows::WindowsInventory;
+
+use dm_core::{
+    ids::DeviceId,
+    ipc::ScanOptions,
+    platform::{
+        Budget, DriverStoreSearch, HardwareInventory, RankingOracle, WindowsUpdateAgent, WuaQuery,
+        WuaServer,
+    },
+    rank::SelectionKey,
+    search::StopReason,
+    signature::SignatureKind,
+    system::Arch,
+};
+use dm_windows::{
+    WindowsDriverStore, WindowsInventory, WindowsRankingOracle, WindowsUpdateSearcher,
+};
 
 #[test]
 fn lists_this_pcs_devices_with_drivers_and_signatures() {
@@ -45,11 +65,26 @@ fn lists_this_pcs_devices_with_drivers_and_signatures() {
         "no signature verdict for {unchecked:?}"
     );
     assert!(
-        drivers.iter().any(|d| d.inbox
+        drivers.iter().any(|d| d.inbox.is_some()
             && d.signature
                 .as_ref()
                 .is_some_and(|s| s.kind == SignatureKind::Inbox)),
         "no in-box driver verified as in-box"
+    );
+    // D31: every in-box driver has a kind, every oem<N>.inf none.
+    for d in &drivers {
+        assert_eq!(
+            d.inbox.is_none(),
+            dm_core::device::is_third_party_inf(&d.inf_name),
+            "{}",
+            d.inf_name
+        );
+    }
+    assert!(
+        drivers
+            .iter()
+            .any(|d| d.inbox == Some(dm_core::device::InboxKind::Generic)),
+        "no generic class driver found"
     );
 
     // A second scan reuses the signature cache and returns the same devices.
@@ -86,6 +121,12 @@ fn reads_system_identity() {
     assert_eq!(info.os.process_arch, Arch::X64);
     assert_eq!(info.managed, info.policy.is_managed());
     assert_eq!(info.read_only, info.os.native_arch != Arch::X64);
+    // D28: every supported Windows has at least one documented source.
+    assert_ne!(
+        info.memory_integrity,
+        dm_core::system::MemoryIntegrity::Unknown,
+        "memory integrity unreadable"
+    );
 }
 
 /// Cross-check (review DA-9): for present devices, reads the same fields through a second
@@ -192,6 +233,374 @@ fn scan_matches_setupapi() {
         mismatches.len(),
         mismatches.join("\n")
     );
+}
+
+fn budget(seconds: u64) -> Budget {
+    Budget::new(
+        Arc::new(AtomicBool::new(false)),
+        Instant::now() + Duration::from_secs(seconds),
+    )
+}
+
+fn inf_name(path: &Path) -> String {
+    path.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// D24 / ARCHITECTURE.md 3: an unelevated process builds each device's compatible-driver
+/// list from the Driver Store, finds the installed driver in it with the rank Windows
+/// recorded at install time, and gets the list best first. Prints three devices' lists.
+#[test]
+#[ignore = "reads the live Driver Store; run with --include-ignored"]
+fn driver_store_lists_each_devices_compatible_drivers() {
+    let devices = WindowsInventory::new()
+        .devices(&ScanOptions::default())
+        .expect("device scan");
+    let store = WindowsDriverStore::new();
+    let mut with_driver = 0usize;
+    let mut installed_found = 0usize;
+    let mut rank_mismatch = Vec::new();
+    let mut times = Vec::new();
+    let mut printed = 0usize;
+    let (mut installed_excluded, mut nodes_total, mut nodes_excluded, mut nodes_unsigned) =
+        (0usize, 0usize, 0usize, 0usize);
+    for device in devices.iter().filter(|d| d.driver.is_some()) {
+        let driver = device.driver.as_ref().expect("filtered");
+        let started = Instant::now();
+        let list = match store.compatible_drivers(&device.id, &budget(60)) {
+            Ok(list) => list,
+            Err(e) => panic!("{}: {e}", device.id.redacted()),
+        };
+        times.push(started.elapsed());
+        with_driver += 1;
+        // Best first by the Windows rule.
+        for pair in list.windows(2) {
+            let key = |d: &dm_core::platform::StoreDriver| SelectionKey {
+                rank: d.rank,
+                date: d.date,
+                version: d.version,
+            };
+            assert_ne!(
+                key(&pair[0]).preference(&key(&pair[1])),
+                std::cmp::Ordering::Greater,
+                "{} not sorted",
+                device.id.redacted()
+            );
+        }
+        if let Some(installed) = list.iter().find(|d| d.installed) {
+            installed_found += 1;
+            // The package of the driver in use is in the driver store, next to all its files.
+            let package = installed
+                .package_inf
+                .as_ref()
+                .unwrap_or_else(|| panic!("{}: no driver store location", device.id.redacted()));
+            assert!(
+                package.is_file()
+                    && package
+                        .to_string_lossy()
+                        .to_ascii_lowercase()
+                        .contains(r"\driverstore\filerepository\"),
+                "{}: {}",
+                device.id.redacted(),
+                package.display()
+            );
+            if driver.rank.is_some_and(|r| r != installed.rank) {
+                rank_mismatch.push(format!(
+                    "{}: installed {:#x}, list {:#x}",
+                    device.id.redacted(),
+                    driver.rank.map_or(0, |r| r.0),
+                    installed.rank.0
+                ));
+            }
+        }
+        installed_excluded += list.iter().filter(|d| d.installed && d.excluded).count();
+        nodes_total += list.len();
+        nodes_excluded += list.iter().filter(|d| d.excluded).count();
+        nodes_unsigned += list.iter().filter(|d| !d.rank.is_signed()).count();
+        let interesting = list.len() > 2
+            && list
+                .iter()
+                .any(|d| !d.installed && d.inf_path.to_string_lossy().contains("oem"));
+        if interesting && printed < 3 {
+            printed += 1;
+            eprintln!(
+                "{} ({}), installed {} rank {:#010x}:",
+                device.name,
+                device.id.redacted(),
+                driver.inf_name,
+                driver.rank.map_or(0, |r| r.0)
+            );
+            for d in &list {
+                eprintln!(
+                    "  {:<24} {:#010x} {:<16} {:<10} installed={} excluded={} matched={:?} sig={:?} provider={:?}",
+                    inf_name(&d.inf_path),
+                    d.rank.0,
+                    d.version.map(|v| v.to_string()).unwrap_or_default(),
+                    d.date.map(|v| v.to_string()).unwrap_or_default(),
+                    d.installed,
+                    d.excluded,
+                    d.matched_id,
+                    d.signature.as_ref().map(|s| s.kind),
+                    d.provider,
+                );
+            }
+        }
+    }
+    eprintln!(
+        "{nodes_total} nodes, {nodes_excluded} excluded, {nodes_unsigned} unsigned by rank; installed nodes marked excluded: {installed_excluded}"
+    );
+    times.sort();
+    let median = times.get(times.len() / 2).copied().unwrap_or_default();
+    eprintln!(
+        "{with_driver} devices with a driver; installed node found for {installed_found}; median {median:?}, max {:?}",
+        times.last().copied().unwrap_or_default()
+    );
+    assert!(with_driver > 10, "only {with_driver} devices");
+    assert!(
+        installed_found * 10 >= with_driver * 9,
+        "installed node found for only {installed_found} of {with_driver}"
+    );
+    assert!(rank_mismatch.is_empty(), "{}", rank_mismatch.join("\n"));
+}
+
+/// D37: a WUA budget that has already stopped never starts a search.
+#[test]
+fn wua_respects_a_stopped_budget() {
+    let query = WuaQuery {
+        optional: false,
+        server: WuaServer::WindowsUpdate,
+    };
+    let expired = Budget::new(Arc::new(AtomicBool::new(false)), Instant::now());
+    let err = WindowsUpdateSearcher::new()
+        .search_drivers(&query, &expired)
+        .unwrap_err();
+    assert_eq!(err.stop_reason(), Some(StopReason::OutOfTime));
+    let cancelled = budget(60);
+    cancelled.cancel.store(true, Ordering::Relaxed);
+    let err = WindowsUpdateSearcher::new()
+        .search_drivers(&query, &cancelled)
+        .unwrap_err();
+    assert_eq!(err.stop_reason(), Some(StopReason::Cancelled));
+}
+
+/// D37: a budget that has already stopped never starts the search; a cancel flag set
+/// before the call says Cancelled.
+#[test]
+fn driver_store_respects_a_stopped_budget() {
+    let device = DeviceId(r"ACPI\PNP0C0C\2&daba3ff&0".into());
+    let expired = Budget::new(Arc::new(AtomicBool::new(false)), Instant::now());
+    let err = WindowsDriverStore::new()
+        .compatible_drivers(&device, &expired)
+        .unwrap_err();
+    assert_eq!(err.stop_reason(), Some(StopReason::OutOfTime));
+    let cancelled = budget(60);
+    cancelled.cancel.store(true, Ordering::Relaxed);
+    let err = WindowsDriverStore::new()
+        .compatible_drivers(&device, &cancelled)
+        .unwrap_err();
+    assert_eq!(err.stop_reason(), Some(StopReason::Cancelled));
+}
+
+/// D37: the watchdog cancels a search in progress. A very short budget on every device
+/// either finishes in time or stops with OutOfTime, and the call returns promptly.
+#[test]
+#[ignore = "reads the live Driver Store; run with --include-ignored"]
+fn driver_store_watchdog_stops_slow_searches() {
+    let devices = WindowsInventory::new()
+        .devices(&ScanOptions::default())
+        .expect("device scan");
+    let store = WindowsDriverStore::new();
+    let (mut finished, mut stopped) = (0usize, 0usize);
+    for device in devices.iter().take(40) {
+        let started = Instant::now();
+        let short = Budget::new(
+            Arc::new(AtomicBool::new(false)),
+            Instant::now() + Duration::from_millis(2),
+        );
+        match store.compatible_drivers(&device.id, &short) {
+            Ok(_) => finished += 1,
+            Err(e) => {
+                assert_eq!(e.stop_reason(), Some(StopReason::OutOfTime), "{e}");
+                stopped += 1;
+            }
+        }
+        assert!(
+            started.elapsed() < Duration::from_millis(500),
+            "{} took {:?}",
+            device.id.redacted(),
+            started.elapsed()
+        );
+    }
+    // With a warm cache most searches finish before the watchdog's first look (25 ms);
+    // `driverstore::tests::cancel_interrupts_a_running_search` proves the cancel itself.
+    eprintln!("2 ms budget: {finished} finished, {stopped} stopped");
+    // After the cancellations the thread still serves full searches.
+    let any = devices
+        .iter()
+        .find(|d| d.driver.is_some())
+        .expect("a device");
+    assert!(store.compatible_drivers(&any.id, &budget(60)).is_ok());
+}
+
+/// Phase 3 done-criterion: the oracle ranks an in-box INF for a present device. For every
+/// present device whose installed driver is an in-box INF in `%windir%\INF`, ranking that
+/// INF gives the rank Windows recorded for the installed driver.
+#[test]
+#[ignore = "reads the live system; run with --include-ignored"]
+fn oracle_ranks_inbox_infs_like_the_installed_driver() {
+    let devices = WindowsInventory::new()
+        .devices(&ScanOptions::default())
+        .expect("device scan");
+    let inf_dir = PathBuf::from(std::env::var_os("SystemRoot").expect("SystemRoot")).join("INF");
+    let oracle = WindowsRankingOracle::new();
+    let mut checked = 0usize;
+    let mut mismatches = Vec::new();
+    for device in &devices {
+        let Some(driver) = &device.driver else {
+            continue;
+        };
+        let Some(installed) = driver.rank else {
+            continue;
+        };
+        if driver.inbox.is_none() {
+            continue;
+        }
+        let inf = inf_dir.join(&driver.inf_name);
+        if !inf.exists() {
+            continue;
+        }
+        let result = oracle.rank(&device.id, &inf).expect("oracle");
+        checked += 1;
+        let Some(m) = result else {
+            mismatches.push(format!(
+                "{} {}: no match",
+                device.id.redacted(),
+                driver.inf_name
+            ));
+            continue;
+        };
+        if checked <= 3 {
+            eprintln!(
+                "{} ({}): {} oracle {:#010x} installed {:#010x} matched {} version {:?} date {:?} provider {:?}",
+                device.name,
+                device.id.redacted(),
+                driver.inf_name,
+                m.rank.0,
+                installed.0,
+                m.matched_id,
+                m.version.map(|v| v.to_string()),
+                m.date.map(|d| d.to_string()),
+                m.provider
+            );
+        }
+        if m.rank != installed {
+            mismatches.push(format!(
+                "{} {}: oracle {:#010x}, installed {:#010x}",
+                device.id.redacted(),
+                driver.inf_name,
+                m.rank.0,
+                installed.0
+            ));
+        }
+    }
+    eprintln!(
+        "oracle checked {checked} devices with in-box drivers; {} differ",
+        mismatches.len()
+    );
+    assert!(checked > 0, "no present device with an in-box driver");
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
+}
+
+/// The oracle says `None` for an INF that does not match the device, and refuses an INF
+/// path longer than `DriverPath` holds before calling SetupAPI.
+#[test]
+#[ignore = "reads the live system; run with --include-ignored"]
+fn oracle_rejects_what_does_not_match() {
+    let devices = WindowsInventory::new()
+        .devices(&ScanOptions::default())
+        .expect("device scan");
+    let usb = devices
+        .iter()
+        .find(|d| d.id.0.starts_with(r"USB\") && d.driver.is_some())
+        .expect("a USB device");
+    let inf_dir = PathBuf::from(std::env::var_os("SystemRoot").expect("SystemRoot")).join("INF");
+    let oracle = WindowsRankingOracle::new();
+    // The display INF has no entry for any USB device.
+    assert_eq!(
+        oracle
+            .rank(&usb.id, &inf_dir.join("display.inf"))
+            .expect("oracle"),
+        None
+    );
+    let long = PathBuf::from(format!(r"C:\{}\x.inf", "d".repeat(300)));
+    assert_eq!(oracle.rank(&usb.id, &long).unwrap_err().code, 206);
+}
+
+/// Windows Update Agent search with `ssWindowsUpdate` (contacts Windows Update; read-only:
+/// no service registration, no download, no install). Prints count and time.
+#[test]
+#[ignore = "contacts Windows Update; run with --include-ignored"]
+fn wua_searches_drivers_for_this_pc() {
+    let searcher = WindowsUpdateSearcher::new();
+    for optional in [false, true] {
+        let query = WuaQuery {
+            optional,
+            server: WuaServer::WindowsUpdate,
+        };
+        let started = Instant::now();
+        let offers = searcher
+            .search_drivers(&query, &budget(300))
+            .expect("WUA search");
+        eprintln!(
+            "WUA BrowseOnly={}: {} offers in {:?}",
+            u8::from(optional),
+            offers.len(),
+            started.elapsed()
+        );
+        for offer in &offers {
+            eprintln!(
+                "  {} rev {} {:?} hw={} class={:?} provider={:?} date={:?} browse_only={}",
+                offer.update_id,
+                offer.revision,
+                offer.title,
+                offer.hardware_id,
+                offer.class,
+                offer.provider,
+                offer.date.map(|d| d.to_string()),
+                offer.browse_only
+            );
+            assert_eq!(offer.update_id, offer.update_id.to_ascii_lowercase());
+            assert!(!offer.update_id.contains('{'));
+            assert!(!offer.hardware_id.is_empty());
+            assert_eq!(offer.browse_only, optional, "{}", offer.title);
+        }
+    }
+}
+
+/// D37: a search whose budget runs out is aborted and returns promptly with OutOfTime.
+#[test]
+#[ignore = "contacts Windows Update; run with --include-ignored"]
+fn wua_search_stops_at_its_budget() {
+    let query = WuaQuery {
+        optional: false,
+        server: WuaServer::WindowsUpdate,
+    };
+    let started = Instant::now();
+    let result = WindowsUpdateSearcher::new().search_drivers(&query, &budget(2));
+    let elapsed = started.elapsed();
+    eprintln!(
+        "2 s budget: {:?} after {elapsed:?}",
+        result.as_ref().map(Vec::len)
+    );
+    match result {
+        // A search this fast is possible with a warm cache; nothing to abort then.
+        Ok(_) => assert!(elapsed < Duration::from_secs(3)),
+        Err(e) => {
+            assert_eq!(e.stop_reason(), Some(StopReason::OutOfTime), "{e}");
+            assert!(elapsed < Duration::from_secs(5), "{elapsed:?}");
+        }
+    }
 }
 
 /// An independent reader over SetupAPI, for the cross-check only.
@@ -365,4 +774,10 @@ mod setupapi_view {
         let year = yoe + era * 400 + i64::from(month <= 2);
         format!("{year:04}-{month:02}-{day:02}")
     }
+}
+
+#[test]
+fn windows_display_language_reads() {
+    // Either answer is right; the call must not fail or panic.
+    let _ = dm_windows::windows_ui_is_turkish();
 }

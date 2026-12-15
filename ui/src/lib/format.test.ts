@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { formatBiosDate, formatDriverDate, formatHex32, formatTimestampDate, middleTruncate, plural } from "./format";
+import { formatBiosDate, formatDriverDate, formatHex32, formatTimestampDate, middleTruncate, yesNo } from "./format";
 
 describe("formatDriverDate", () => {
   it("writes the day, month name and year", () => {
-    expect(formatDriverDate("2024-03-01")).toBe("1 March 2024");
-    expect(formatDriverDate("2023-12-31")).toBe("31 December 2023");
-    expect(formatDriverDate("2024-02-29")).toBe("29 February 2024");
+    expect(formatDriverDate("2024-03-01")).toBe("1 Mart 2024");
+    expect(formatDriverDate("2023-12-31")).toBe("31 Aralık 2023");
+    expect(formatDriverDate("2024-02-29")).toBe("29 Şubat 2024");
   });
 
   it("returns anything it cannot read unchanged", () => {
@@ -17,8 +17,8 @@ describe("formatDriverDate", () => {
 
 describe("formatBiosDate", () => {
   it("reads the SMBIOS month/day/year form", () => {
-    expect(formatBiosDate("08/14/2024")).toBe("14 August 2024");
-    expect(formatBiosDate("1/2/2023")).toBe("2 January 2023");
+    expect(formatBiosDate("08/14/2024")).toBe("14 Ağustos 2024");
+    expect(formatBiosDate("1/2/2023")).toBe("2 Ocak 2023");
     expect(formatBiosDate("20240814")).toBe("20240814");
   });
 });
@@ -43,17 +43,17 @@ describe("middleTruncate", () => {
   });
 });
 
-describe("plural", () => {
-  it("picks the form by count", () => {
-    expect(plural(1, "device", "devices")).toBe("1 device");
-    expect(plural(0, "device", "devices")).toBe("0 devices");
+describe("yesNo", () => {
+  it("answers in Turkish", () => {
+    expect(yesNo(true)).toBe("Evet");
+    expect(yesNo(false)).toBe("Hayır");
   });
 });
 
 describe("formatTimestampDate", () => {
   it("keeps the date of an RFC 3339 timestamp", () => {
-    expect(formatTimestampDate("2024-03-14T09:12:44Z")).toBe("14 March 2024");
-    expect(formatTimestampDate("2024-03-14T23:30:00-05:00")).toBe("14 March 2024");
+    expect(formatTimestampDate("2024-03-14T09:12:44Z")).toBe("14 Mart 2024");
+    expect(formatTimestampDate("2024-03-14T23:30:00-05:00")).toBe("14 Mart 2024");
     expect(formatTimestampDate("yesterday")).toBe("yesterday");
   });
 });

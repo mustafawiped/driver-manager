@@ -1,12 +1,15 @@
 # Cargo.toml (workspace root)
 [workspace]
 resolver = "3"
-# Phase 2 members. Phase 3 adds "crates/dm-net" and "crates/dm-sources";
-# Phase 4 adds "crates/dm-helper".
+# Phase 2 members, dm-net and dm-sources (Phase 3), dm-helper (Phase 4), dm-assistant (D45).
 members = [
     "crates/dm-core",
     "crates/dm-windows",
     "crates/dm-pipeline",
+    "crates/dm-net",
+    "crates/dm-sources",
+    "crates/dm-helper",
+    "crates/dm-assistant",
     "src-tauri",
 ]
 
@@ -20,6 +23,9 @@ publish = false
 dm-core = { path = "crates/dm-core" }
 dm-windows = { path = "crates/dm-windows" }
 dm-pipeline = { path = "crates/dm-pipeline" }
+dm-net = { path = "crates/dm-net" }
+dm-sources = { path = "crates/dm-sources" }
+dm-assistant = { path = "crates/dm-assistant" }
 
 tauri = "2.13"
 tauri-build = "2.8"
@@ -34,29 +40,32 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 tracing-appender = "0.2"
 time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
+# dm-net. reqwest 0.13: native-tls is the Windows SChannel backend; no default features,
+# so no rustls, http2, cookies or decompression. "stream" for downloads (Phase 4).
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "system-proxy", "stream"] }
+url = "2"
+httpdate = "1"
+fastrand = "2"
 
-# Planned for later phases (ARCHITECTURE.md). Each entry moves up into the list above
-# in the phase that first uses it; Cargo warns about declared but unused workspace
-# dependencies.
-# Phase 3: dm-net = { path = "crates/dm-net" }
-# Phase 3: dm-sources = { path = "crates/dm-sources" }
-# Phase 3: reqwest = { version = "0.13", default-features = false, features = ["native-tls", "charset", "json", "stream", "system-proxy"] }
-# Phase 3: futures-util = "0.3"
-# Phase 3: url = "2"
-# Phase 3: roxmltree = "0.21"
-# Phase 3: scraper = "0.29"        # dm-sources::fragile only
-# Phase 4: sha2 = "0.11"
-# Phase 4: hex = "0.4"
-# Phase 4: uuid = { version = "1", features = ["v4"] }
-# Phase 4: cab = "0.6"
-# Phase 4: embed-resource = "3"
+# Phase 4: hashes, job IDs, CAB extraction, the helper's manifest.
+sha2 = "0.11"
+hex = "0.4"
+uuid = { version = "1", features = ["v4"] }
+cab = "0.6"
+embed-resource = "3"
+# Phase 5: Dell, HP and Lenovo catalogs are XML.
+roxmltree = "0.21"
+# Not used: dm-sources reads the Catalog HTML with its own element-ID extractor
+# (see crates/dm-sources/Cargo.toml). scraper = "0.29"
 
 windows = { version = "0.62", features = [
     "Win32_Foundation",
+    "Win32_Globalization",                   # the display language, Follow Windows
     "Win32_Devices_DeviceAndDriverInstallation",
     "Win32_Devices_Properties",
     "Win32_Security",
     "Win32_Security_Authorization",          # inferred from module paths
+    "Win32_Security_Credentials",            # Credential Manager, the assistant's key (D45)
     "Win32_Security_Cryptography",
     "Win32_Security_Cryptography_Catalog",
     "Win32_Security_Cryptography_Sip",

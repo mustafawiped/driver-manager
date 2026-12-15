@@ -1,7 +1,7 @@
 import { Search, X } from "lucide-react";
 import { useId, useImperativeHandle, useRef, type KeyboardEvent, type Ref } from "react";
 import { cx } from "../lib/cx";
-import { plural } from "../lib/format";
+import { tr } from "../i18n";
 
 export interface FilterBoxHandle {
   focus(): void;
@@ -52,21 +52,21 @@ export function FilterBox({ ref, value, onChange, onArrowDown, count, disabled =
   let announcement = "";
   if (count !== null) {
     announcement =
-      count.shown === 0 ? "No devices match." : `${count.shown} of ${plural(count.total, "device", "devices")} match.`;
+      count.shown === 0 ? tr.devices.filterNoMatch : tr.devices.filterMatches(count.shown, count.total);
   }
 
   return (
     <div className={cx("filter", disabled && "is-disabled")}>
       <Search className="filter-icon" />
       <label htmlFor={id} className="sr-only">
-        Filter devices
+        {tr.devices.filterLabel}
       </label>
       <input
         ref={input}
         id={id}
         className="filter-input"
         type="search"
-        placeholder="Filter devices"
+        placeholder={tr.devices.filterLabel}
         autoComplete="off"
         spellCheck={false}
         value={value}
@@ -77,7 +77,7 @@ export function FilterBox({ ref, value, onChange, onArrowDown, count, disabled =
       {/* No matches: the list says so, with a way out, so the field shows no "0 of n". */}
       {count === null || count.shown === 0 ? null : (
         <span className="filter-count num" aria-hidden="true">
-          {count.shown} of {count.total}
+          {tr.devices.filterCount(count.shown, count.total)}
         </span>
       )}
       <span className="sr-only" role="status">
@@ -87,7 +87,7 @@ export function FilterBox({ ref, value, onChange, onArrowDown, count, disabled =
         <button
           type="button"
           className="icon-button filter-clear"
-          title="Clear filter"
+          title={tr.devices.clearFilter}
           onClick={() => {
             onChange("");
             input.current?.focus();
@@ -96,7 +96,7 @@ export function FilterBox({ ref, value, onChange, onArrowDown, count, disabled =
           <X size={16} />
         </button>
       ) : disabled ? null : (
-        <kbd className="filter-key" title="Press / to filter">
+        <kbd className="filter-key" title={tr.devices.filterKey}>
           /
         </kbd>
       )}

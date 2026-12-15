@@ -6,12 +6,23 @@ import type { Device } from "../bindings/Device";
 import type { DeviceCategory } from "../bindings/DeviceCategory";
 import type { DeviceStatus } from "../bindings/DeviceStatus";
 import type { DeviceView } from "../bindings/DeviceView";
+import type { InboxKind } from "../bindings/InboxKind";
 import type { InstalledDriver } from "../bindings/InstalledDriver";
 import type { InventorySnapshot } from "../bindings/InventorySnapshot";
 import type { SignatureInfo } from "../bindings/SignatureInfo";
 import type { SystemInfo } from "../bindings/SystemInfo";
 
-export const FIXTURE_STATES = ["default", "managed", "readonly", "error", "empty", "loading", "statuses"] as const;
+export const FIXTURE_STATES = [
+  "default", "managed", "readonly", "error", "empty", "loading", "statuses",
+  // Phase 3: the privacy notice, a search in progress and its endings, and the Settings view.
+  "first-run", "searching", "searched", "search-incomplete", "search-offline", "search-failed", "sources",
+  // Phases 4 and 5: installs and their endings, the restore-point states, History and Log.
+  "install", "install-failed", "install-denied", "install-slow", "restore-off", "restore-recent", "restore-unknown",
+  "history", "log",
+  // The assistant (D45): not set up, an empty conversation, a researched reply with
+  // suggestions, a refusal and a failure.
+  "assistant-setup", "assistant", "assistant-reply", "assistant-refused", "assistant-error",
+] as const;
 export type FixtureState = (typeof FIXTURE_STATES)[number];
 
 export function fixtureState(value: string | null): FixtureState {
@@ -94,8 +105,18 @@ function inbox(
     matchingDeviceId,
     rank,
     signature: INBOX_SIGNATURE,
-    inbox: true,
+    inbox: inboxKind(infName, infSection, rank),
   };
+}
+
+/**
+ * The D31 kind, as `InboxKind::classify` decides it without the generic flag: Basic
+ * Display by INF or section, else the match type in the rank (a compatible-ID match is a
+ * class driver).
+ */
+function inboxKind(infName: string, infSection: string, rank: number): InboxKind {
+  if (infName.toLowerCase() === "display.inf" || infSection.toUpperCase() === "MSBDA") return "basicDisplay";
+  return ((rank >>> 12) & 0xf) >= 2 ? "generic" : "deviceSpecific";
 }
 
 interface OemDriver {
@@ -121,7 +142,7 @@ function oem(d: OemDriver): InstalledDriver {
     matchingDeviceId: d.matched,
     rank: d.rank,
     signature: whql(d.date),
-    inbox: false,
+    inbox: null,
   };
 }
 
@@ -175,11 +196,12 @@ function statusBeforeSearch(device: Device): DeviceStatus {
   const runsWithoutDriver = device.driver === null && device.state.rawDeviceOk && problem === null;
   if (runsWithoutDriver) return "noDriverNeeded";
   if (device.driver === null || problem === 1 || problem === 18 || problem === 28) return "missingDriver";
+  if (device.driver.inbox === "basicDisplay") return "missingDriver";
   const keyboardOrMouse = device.className === "Keyboard" || device.className === "Mouse";
   const touchpad =
     [...device.hardwareIds, ...device.compatibleIds].includes("HID_DEVICE_UP:000D_U:0005") ||
     device.parent === TOUCHPAD_PARENT;
-  if (keyboardOrMouse && problem === null && device.driver.inbox && !touchpad) return "noDriverNeeded";
+  if (keyboardOrMouse && problem === null && device.driver.inbox !== null && !touchpad) return "noDriverNeeded";
   return "unknown";
 }
 
@@ -212,6 +234,9 @@ function view(spec: Spec): DeviceView {
   return {
     device,
     status: spec.status ?? statusBeforeSearch(device),
+    check: "notSearched",
+    noDriverReason: null,
+    driverWarnings: [],
     bestCandidate: null,
     bestCandidateInstallable: false,
     changedSinceInstall: null,
@@ -985,7 +1010,7 @@ function disconnectedDevices(): DeviceView[] {
  */
 export function withEveryStatus(views: readonly DeviceView[]): DeviceView[] {
   if (!views.some((v) => v.device.name === "Goodix fingerprint")) {
-    const picks = views.filter((v) => v.device.driver?.inbox === false && v.device.state.problem === null).slice(0, 3);
+    const picks = views.filter((v) => v.device.driver?.inbox === null && v.device.state.problem === null).slice(0, 3);
     return views.map((v) => {
       const pick = picks.indexOf(v);
       if (pick === 0) return { ...v, status: "updateAvailable" };
@@ -1039,6 +1064,7 @@ const DELL: SystemInfo = {
     deviceInstallRestricted: false,
     allowAttestationSigned: false,
   },
+  memoryIntegrity: "running",
   managed: false,
   readOnly: false,
 };

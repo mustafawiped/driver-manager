@@ -1,0 +1,159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "dm-bench-corpus/1",
+  "title": "Driver Manager benchmark corpus case (one JSON object per line)",
+  "description": "BEN-M 11.1 (docs/research/evidence-2026-12-08/benchmark_methodology.md) and ARCHITECTURE.md 20 (D43). Phase 3 adds the 'replay' block, which the matching regression test (crates/dm-pipeline/tests/matching_regression.rs) feeds to fake sources. Every fact names its source in 'facts'; synthetic values say so.",
+  "type": "object",
+  "required": ["schema", "case_id", "tier", "platform", "device", "strata", "expected", "facts", "provenance"],
+  "properties": {
+    "schema": { "const": "dm-bench-corpus/1" },
+    "case_id": { "type": "string", "pattern": "^T[0-4]-[a-z0-9-]+$" },
+    "tier": { "enum": ["T0", "T1", "T2", "T3", "T4"] },
+    "platform": {
+      "type": "object",
+      "required": ["guest_os", "arch"],
+      "properties": {
+        "guest_os": { "type": "string" },
+        "build": { "type": "integer" },
+        "arch": { "enum": ["x64"] },
+        "form_factor": { "enum": ["desktop", "portable", "allInOne", "server", "unknown"] },
+        "hypervisor": { "type": "string" },
+        "device_setting": { "type": "string" },
+        "image_sha256": { "type": "string" }
+      }
+    },
+    "device": {
+      "type": "object",
+      "required": ["instance_id", "bus", "class", "hardware_ids", "compatible_ids", "vendor_status", "id_specificity"],
+      "properties": {
+        "instance_id": { "type": "string" },
+        "bus": { "type": "string" },
+        "class": { "type": "string", "description": "Setup class name" },
+        "hardware_ids": { "type": "array", "items": { "type": "string" }, "description": "Most specific first" },
+        "compatible_ids": { "type": "array", "items": { "type": "string" } },
+        "vendor_status": { "enum": ["active", "eol_product", "merged", "defunct"] },
+        "vendor_status_source": { "type": ["string", "null"] },
+        "id_specificity": { "enum": ["subsys", "ven_dev"] },
+        "newest_official_driver_date": { "type": ["string", "null"], "format": "date" },
+        "problem": { "type": ["integer", "null"], "description": "Device Manager problem code" },
+        "started": { "type": "boolean" },
+        "installed": {
+          "type": ["object", "null"],
+          "required": ["inf_name"],
+          "properties": {
+            "inf_name": { "type": "string" },
+            "section": { "type": ["string", "null"] },
+            "provider": { "type": ["string", "null"] },
+            "version": { "type": ["string", "null"] },
+            "date": { "type": ["string", "null"], "format": "date" },
+            "matching_device_id": { "type": ["string", "null"] },
+            "rank": { "type": ["string", "null"], "pattern": "^0x[0-9A-Fa-f]{8}$" },
+            "generic": { "type": "boolean", "description": "DEVPKEY_Device_GenericDriverInstalled" }
+          }
+        }
+      }
+    },
+    "strata": {
+      "type": "object",
+      "properties": {
+        "driver_age": { "enum": ["le2009", "2010_2012", "2013_2015", "2016_2018", "ge2019", "none"] },
+        "class": { "type": "string" },
+        "vendor_status": { "type": "string" },
+        "bus": { "type": "string" }
+      }
+    },
+    "replay": {
+      "type": "object",
+      "description": "What each fake source returns for the device, and the Catalog lookups of Windows Update drafts.",
+      "required": ["catalog_enabled", "sources", "resolve"],
+      "properties": {
+        "catalog_enabled": { "type": "boolean" },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["source", "coverage", "drafts"],
+            "properties": {
+              "source": { "enum": ["windows-update", "microsoft-update-catalog", "driver-store"] },
+              "coverage": { "enum": ["complete", "partial", "failed", "notReached"] },
+              "drafts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["key", "title"],
+                  "properties": {
+                    "key": { "type": "string" },
+                    "title": { "type": "string" },
+                    "provider": { "type": ["string", "null"] },
+                    "version": { "type": ["string", "null"] },
+                    "date": { "type": ["string", "null"], "format": "date" },
+                    "matched_id": { "type": ["string", "null"] },
+                    "arch": { "enum": ["x86", "x64", "arm64", "unknown", null] },
+                    "inf_class": { "type": ["string", "null"] },
+                    "label": { "enum": ["current", "smode", "legacy81", "legacy7", "preVista", "excluded", null] },
+                    "risks": { "type": "array", "items": { "type": "string" } },
+                    "screened_out": { "type": ["string", "null"] },
+                    "windows_rank": { "type": ["string", "null"], "pattern": "^0x[0-9A-Fa-f]{8}$" },
+                    "signature": { "type": "string" },
+                    "install_method": { "type": "string" },
+                    "optional": { "type": "boolean" }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "resolve": {
+          "type": "object",
+          "description": "Windows Update update ID to the Catalog's answer: a PackageRef in its wire shape (camelCase), or null for no public entry (HTTP 302)."
+        }
+      }
+    },
+    "expected": {
+      "type": "object",
+      "required": ["outcome", "basis"],
+      "properties": {
+        "outcome": { "enum": ["E0", "E1", "E2", "E3", "E4", "E5", "E6"] },
+        "basis": { "enum": ["fixture", "source_statement", "synthetic", "ground_truth"] },
+        "status": { "enum": ["upToDate", "updateAvailable", "missingDriver", "noDriverNeeded", "unknown"] },
+        "check": { "enum": ["notSearched", "notCheckedYet", "leftOut", "partial", "complete"] },
+        "best": { "type": ["object", "null"], "properties": { "source": { "type": "string" }, "key": { "type": "string" } } },
+        "best_installable": { "type": "boolean" },
+        "no_driver_reason": { "type": ["string", "null"] },
+        "candidates": {
+          "type": "array",
+          "description": "In the order the pipeline lists them: offers first (ARCHITECTURE.md 10.5), then the others, then the hidden ones.",
+          "items": {
+            "type": "object",
+            "required": ["source", "key", "verdict", "hidden", "install_method"],
+            "properties": {
+              "source": { "type": "string" },
+              "key": { "type": "string" },
+              "verdict": { "type": "string" },
+              "not_applicable": { "type": ["string", "null"] },
+              "hidden": { "type": "boolean" },
+              "install_method": { "type": "string" }
+            }
+          }
+        },
+        "evidence": { "type": "array" },
+        "acceptable_offers": { "type": "array" },
+        "traps": { "type": "array" }
+      }
+    },
+    "facts": {
+      "type": "array",
+      "items": { "type": "object", "required": ["fact", "source"], "properties": { "fact": { "type": "string" }, "source": { "type": "string" } } }
+    },
+    "ground_truth": { "type": "object" },
+    "provenance": {
+      "type": "object",
+      "required": ["corpus_version", "created"],
+      "properties": {
+        "corpus_version": { "type": "string" },
+        "created": { "type": "string", "format": "date" },
+        "sampling_seed": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

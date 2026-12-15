@@ -3,19 +3,22 @@
 //! `HardwareInventory` calls block, so they run on tokio's blocking pool. Read-only: a
 //! scan changes nothing on the PC.
 
+use dm_core::ts;
 use std::{sync::Arc, time::Instant};
 
+use crate::{
+    now_rfc3339,
+    status::{Touchpads, status_before_search},
+};
 use dm_core::{
-    device::Device,
+    device::{Device, installed_driver_warnings},
     error::{AppError, ErrorCode, PlatformError},
     ids::DeviceId,
     ipc::{DeviceDetail, DeviceView, InventorySnapshot, ScanOptions},
     platform::HardwareInventory,
-    system::SystemInfo,
+    search::CheckState,
+    system::{OsInfo, SystemInfo},
 };
-use time::{OffsetDateTime, format_description::well_known::Rfc3339};
-
-use crate::status::{Touchpads, status_before_search};
 
 /// System identity, OS and policy.
 pub async fn system_info(hardware: Arc<dyn HardwareInventory>) -> Result<SystemInfo, AppError> {
@@ -49,7 +52,7 @@ pub fn snapshot(taken_at: String, system: SystemInfo, devices: Vec<Device>) -> I
     let touchpads = Touchpads::new(&devices);
     let devices = devices
         .into_iter()
-        .map(|device| view_before_search(device, &touchpads))
+        .map(|device| view_before_search(device, &touchpads, &system.os))
         .collect();
     InventorySnapshot {
         taken_at,
@@ -58,10 +61,14 @@ pub fn snapshot(taken_at: String, system: SystemInfo, devices: Vec<Device>) -> I
     }
 }
 
-/// A device as the list shows it before any search: no candidates, no links.
-pub fn view_before_search(device: Device, touchpads: &Touchpads) -> DeviceView {
+/// A device as the list shows it before any search: no candidates, no links, and the
+/// warnings about its installed driver (D29).
+pub fn view_before_search(device: Device, touchpads: &Touchpads, os: &OsInfo) -> DeviceView {
     DeviceView {
         status: status_before_search(&device, touchpads),
+        check: CheckState::NotSearched,
+        no_driver_reason: None,
+        driver_warnings: installed_driver_warnings(&device, os),
         device,
         best_candidate: None,
         best_candidate_installable: false,
@@ -80,7 +87,7 @@ pub fn device_detail(
     let Some(snapshot) = snapshot else {
         return Err(AppError::new(
             ErrorCode::NotFound,
-            "Scan the devices first.",
+            ts!(tr: "Önce cihazları tarayın.", en: "Scan the devices first."),
         ));
     };
     let view = snapshot
@@ -91,7 +98,7 @@ pub fn device_detail(
         .ok_or_else(|| {
             AppError::new(
                 ErrorCode::NotFound,
-                "This device is not in the current scan. Scan again.",
+                ts!(tr: "Bu cihaz şu anki taramada yok. Yeniden tarayın.", en: "This device is not in the current scan. Scan again."),
             )
             .with_detail(format!("device {id}"))
         })?;
@@ -99,6 +106,8 @@ pub fn device_detail(
         view,
         candidates: Vec::new(),
         history: Vec::new(),
+        coverage: Vec::new(),
+        no_driver: None,
     })
 }
 
@@ -116,29 +125,24 @@ where
         }
         Err(e) => {
             tracing::error!(call = what, error = %e, "inventory task stopped");
-            Err(
-                AppError::new(ErrorCode::Internal, "The device scan stopped unexpectedly.")
-                    .with_detail(e.to_string()),
+            Err(AppError::new(
+                ErrorCode::Internal,
+                ts!(tr: "Cihaz taraması beklenmedik şekilde durdu.", en: "The device scan stopped unexpectedly."),
             )
+            .with_detail(e.to_string()))
         }
     }
-}
-
-/// Now, UTC, to the second.
-fn now_rfc3339() -> String {
-    let now = OffsetDateTime::now_utc();
-    let now = now.replace_nanosecond(0).unwrap_or(now);
-    now.format(&Rfc3339)
-        .unwrap_or_else(|_| now.unix_timestamp().to_string())
 }
 
 #[cfg(test)]
 mod tests {
     use std::sync::Mutex;
 
+    use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+
     use dm_core::{
         device::DeviceStatus,
-        system::{Arch, FormFactor, OemVendor, OsInfo, UpdatePolicy},
+        system::{Arch, FormFactor, MemoryIntegrity, OemVendor, OsInfo, UpdatePolicy},
     };
 
     use super::*;
@@ -191,6 +195,7 @@ mod tests {
                 process_arch: Arch::X64,
             },
             policy: UpdatePolicy::default(),
+            memory_integrity: MemoryIntegrity::Running,
             managed: false,
             read_only: false,
         }
@@ -228,6 +233,45 @@ mod tests {
         // RFC 3339, UTC, whole seconds.
         assert!(OffsetDateTime::parse(&snapshot.taken_at, &Rfc3339).is_ok());
         assert!(snapshot.taken_at.ends_with('Z'), "{}", snapshot.taken_at);
+    }
+
+    #[test]
+    fn snapshots_start_unsearched_and_warn_about_non_microsoft_drivers() {
+        use dm_core::{
+            device::DriverWarning,
+            signature::{SignatureInfo, SignatureKind},
+        };
+        let mut cross_signed = with_driver(device("old-nic", "Net"), "oem4.inf");
+        cross_signed.driver.as_mut().unwrap().signature = Some(SignatureInfo {
+            kind: SignatureKind::Untrusted,
+            signer: None,
+            issuer: None,
+            cert_sha256: None,
+            signed_at: None,
+            ekus: vec![],
+        });
+        let devices = vec![
+            cross_signed,
+            with_driver(device("kbd", "Keyboard"), "keyboard.inf"),
+        ];
+
+        let on_24h2 = snapshot("2026-12-08T12:00:00Z".into(), system(), devices.clone());
+        assert!(
+            on_24h2
+                .devices
+                .iter()
+                .all(|v| v.check == CheckState::NotSearched && v.no_driver_reason.is_none())
+        );
+        assert_eq!(
+            on_24h2.devices[0].driver_warnings,
+            [DriverWarning::DriverPolicy2026]
+        );
+        assert!(on_24h2.devices[1].driver_warnings.is_empty());
+
+        let mut windows_10 = system();
+        windows_10.os.build = 19_045;
+        let on_10 = snapshot("2026-12-08T12:00:00Z".into(), windows_10, devices);
+        assert!(on_10.devices.iter().all(|v| v.driver_warnings.is_empty()));
     }
 
     #[tokio::test]

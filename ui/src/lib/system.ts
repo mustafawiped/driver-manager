@@ -5,6 +5,7 @@ import type { OemVendor } from "../bindings/OemVendor";
 import type { OsInfo } from "../bindings/OsInfo";
 import type { SystemInfo } from "../bindings/SystemInfo";
 import type { UpdatePolicy } from "../bindings/UpdatePolicy";
+import { tr } from "../i18n";
 import { yesNo } from "./format";
 
 const clean = (value: string | null): string | null => (value !== null && value.trim() !== "" ? value.trim() : null);
@@ -44,7 +45,7 @@ const BRANDS: Record<OemVendor, string | null> = {
 export function pcDisplayName(system: SystemInfo): string {
   const { title } = pcModel(system);
   const brand = BRANDS[system.oem] ?? clean(system.manufacturer);
-  if (title === null) return brand ?? "This PC";
+  if (title === null) return brand ?? tr.common.thisPc;
   if (brand === null || title.toLowerCase().startsWith(brand.toLowerCase())) return title;
   return `${brand} ${title}`;
 }
@@ -63,22 +64,22 @@ export function archLabel(arch: Arch): string {
     case "arm64":
       return "Arm64";
     case "unknown":
-      return "Unknown";
+      return tr.common.unknown;
   }
 }
 
 export function formFactorLabel(formFactor: FormFactor): string {
   switch (formFactor) {
     case "desktop":
-      return "Desktop";
+      return tr.overview.desktop;
     case "portable":
-      return "Portable";
+      return tr.overview.portable;
     case "allInOne":
-      return "All-in-one";
+      return tr.overview.allInOne;
     case "server":
-      return "Server";
+      return tr.overview.server;
     case "unknown":
-      return "Unknown";
+      return tr.common.unknown;
   }
 }
 
@@ -86,15 +87,15 @@ export function formFactorLabel(formFactor: FormFactor): string {
 export function searchOrderLabel(value: number | null): string {
   switch (value) {
     case null:
-      return "Not set";
+      return tr.overview.notSet;
     case 0:
-      return "Never search Windows Update";
+      return tr.overview.orderNever;
     case 1:
-      return "Always search Windows Update";
+      return tr.overview.orderAlways;
     case 2:
-      return "Search Windows Update only if needed";
+      return tr.overview.orderIfNeeded;
     default:
-      return `Value ${value}`;
+      return tr.overview.orderValue(value);
   }
 }
 
@@ -112,22 +113,22 @@ export interface PolicyRow {
  */
 export function policyRows(policy: UpdatePolicy, managed: boolean): PolicyRow[] {
   return [
-    { label: "Managed by your organization", value: yesNo(managed) },
-    { label: "Drivers from Windows Update", value: policy.excludeWuDrivers ? "Excluded" : "Allowed" },
+    { label: tr.overview.managed, value: yesNo(managed) },
+    { label: tr.overview.wuDrivers, value: policy.excludeWuDrivers ? tr.overview.excluded : tr.overview.allowed },
     policy.wsusServer === null
-      ? { label: "WSUS server", value: "Not set" }
-      : { label: "WSUS server", value: policy.wsusServer, mono: true },
-    { label: "Windows Update online", value: policy.noInternetWu ? "Blocked" : "Allowed" },
+      ? { label: tr.overview.wsusServer, value: tr.overview.notSet }
+      : { label: tr.overview.wsusServer, value: policy.wsusServer, mono: true },
+    { label: tr.overview.wuOnline, value: policy.noInternetWu ? tr.overview.blocked : tr.overview.allowed },
     {
-      label: "Driver updates come from",
-      value: policy.driversFromWsus === null ? "Not set" : policy.driversFromWsus ? "WSUS" : "Windows Update",
+      label: tr.overview.driversFrom,
+      value: policy.driversFromWsus === null ? tr.overview.notSet : policy.driversFromWsus ? "WSUS" : "Windows Update",
     },
-    { label: "Driver search order", value: searchOrderLabel(policy.searchOrderConfig) },
-    { label: "Device installation restrictions", value: policy.deviceInstallRestricted ? "Set" : "Not set" },
+    { label: tr.overview.searchOrder, value: searchOrderLabel(policy.searchOrderConfig) },
+    { label: tr.overview.installRestrictions, value: policy.deviceInstallRestricted ? tr.overview.set : tr.overview.notSet },
     {
-      label: "Attestation-signed packages",
-      value: policy.allowAttestationSigned ? "Allowed" : "Not allowed",
-      note: "Read-only. Only an administrator can change it.",
+      label: tr.overview.attestationSigned,
+      value: policy.allowAttestationSigned ? tr.overview.allowed : tr.overview.notAllowed,
+      note: tr.overview.adminOnly,
     },
   ];
 }

@@ -1,0 +1,26 @@
+{
+  "version": "2026-12-13",
+  "about": "Microsoft Update Catalog product labels to OsLabelClass (D22). Microsoft does not document these labels (V-19); the rules come from labels observed in the saved Catalog responses and in docs/research/legacy_hardware.md. Labels are compared lowercased with runs of whitespace collapsed; the first matching rule wins. A label that no rule matches is unclassified and is logged so the map can be extended. Labels never decide OS applicability; the INF does (D26 P1).",
+  "partitions": {
+    "current": ["Windows 11", "Windows 10"],
+    "legacy": ["Windows 8.1", "Windows 8", "Windows 7", "Vista"]
+  },
+  "rules": [
+    { "match": "suffix", "text": "for testing", "class": "ignore" },
+    { "match": "contains", "text": "dynamic update", "class": "excluded" },
+    { "match": "prefix", "text": "windows 11 client s,", "class": "smode" },
+    { "match": "prefix", "text": "windows 10 s,", "class": "smode" },
+    { "match": "prefix", "text": "windows - client s,", "class": "smode" },
+    { "match": "prefix", "text": "windows 11", "class": "current" },
+    { "match": "prefix", "text": "windows 10", "class": "current" },
+    { "match": "prefix", "text": "windows - client,", "class": "current" },
+    { "match": "prefix", "text": "windows 8.1", "class": "legacy81" },
+    { "match": "exact", "text": "windows 8", "class": "legacy7" },
+    { "match": "prefix", "text": "windows 8 ", "class": "legacy7" },
+    { "match": "prefix", "text": "windows 7", "class": "legacy7" },
+    { "match": "prefix", "text": "windows vista", "class": "preVista" },
+    { "match": "prefix", "text": "windows xp", "class": "preVista" },
+    { "match": "prefix", "text": "windows 2000", "class": "preVista" },
+    { "match": "prefix", "text": "windows server 2003", "class": "preVista" }
+  ]
+}

@@ -32,6 +32,19 @@ pub enum RiskFlag {
     NotOfferedByWindowsUpdate,
     /// A chip vendor's generic driver would replace the driver the PC maker provides.
     ReplacesOemDriver,
+    /// Made for Windows 7, 8 or 8.1 (D23): a legacy Catalog label class, a Win7 or Win8 OEM
+    /// catalog key, or an INF without an `NTamd64.10.0` section whose catalog has no
+    /// `2:10.0` OSAttr. A label, not an applicability gate. Never best, never preselected,
+    /// never in a batch; shown after a per-device opt-in, with "Made for Windows 7/8.1,
+    /// signed by Microsoft. Windows Update does not offer it for this Windows version."
+    BuiltForOlderWindows,
+    /// Windows Update offered this driver before and no longer does: Microsoft may have
+    /// withdrawn it (D34). Its Catalog copy is listed only in the all-candidates view.
+    PossiblyWithdrawn,
+    /// The Catalog's Company for the package is neither this PC's maker nor the device's
+    /// chip vendor, so it is probably made for another maker's computers (D22, R9). The
+    /// signal is [unverified] (V-40): Company can also be a board partner.
+    MadeForOtherMaker,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]

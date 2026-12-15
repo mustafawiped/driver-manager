@@ -2,5 +2,22 @@
 import type { DeviceView } from "./DeviceView";
 import type { DriverCandidate } from "./DriverCandidate";
 import type { HistoryEntry } from "./HistoryEntry";
+import type { NoDriverExplanation } from "./NoDriverExplanation";
+import type { SourceCoverage } from "./SourceCoverage";
 
-export type DeviceDetail = { view: DeviceView, candidates: Array<DriverCandidate>, history: Array<HistoryEntry>, };
+export type DeviceDetail = { view: DeviceView, 
+/**
+ * Every candidate of the latest search, the all-candidates view included
+ * (`DriverCandidate::hidden_by_default`).
+ */
+candidates: Array<DriverCandidate>, history: Array<HistoryEntry>, 
+/**
+ * What each source covered for this device in the latest search (D22, D30); empty
+ * before any search.
+ */
+coverage: Array<SourceCoverage>, 
+/**
+ * Set together with `DeviceView::no_driver_reason`: the reason, its evidence and
+ * whether the search was complete (D30).
+ */
+noDriver: NoDriverExplanation | null, };

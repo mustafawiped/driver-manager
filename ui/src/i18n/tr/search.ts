@@ -1,0 +1,71 @@
+// Turkish text: the update search (the strip under the header, each source's state, the
+// summary), the sources as listed, and the privacy notice. See ./index.ts.
+import { formatCount } from "../locale";
+
+export const search = {
+  // The strip.
+  stripLabel: "Güncelleme araması",
+  sourcesLabel: "Kaynaklar",
+  titleRunning: "Sürücü güncellemeleri aranıyor",
+  titleRunningDevice: (name: string) => `${name} için daha derin aranıyor`,
+  titleFailed: "Arama durdu",
+  titleFinished: "Arama tamamlandı",
+  titleFinishedDevice: (name: string) => `${name} için daha derin arama tamamlandı`,
+  // Not "finished": some answers are not final (D40).
+  titleEnded: "Arama sona erdi",
+  titleEndedDevice: (name: string) => `${name} için daha derin arama sona erdi`,
+  waiting: "İlk sonuçlar bekleniyor. Hiçbir şey indirilmez veya kurulmaz.",
+  soFar: (n: number) => `Şimdiye kadar ${formatCount(n)} cihaz için sonuç geldi. Hiçbir şey indirilmez veya kurulmaz.`,
+  showReport: "Raporu göster",
+  closeSummary: "Arama özetini kapat",
+
+  // One source's state.
+  running: "Aranıyor…",
+  failed: "Başarısız",
+  failedWith: (detail: string) => `Başarısız: ${detail}`,
+  skipped: "Atlandı",
+  skippedWith: (detail: string) => `Atlandı: ${detail}`,
+  didNotFinish: "Bitmedi",
+  cancelled: "iptal edildi",
+  outOfTime: "süre doldu",
+  stopped: (why: string) => `Durdu, ${why}`,
+  stoppedMissed: (why: string, n: number) => `Durdu, ${why}: ${formatCount(n)} cihaza ulaşılamadı`,
+  incomplete: "Eksik",
+  incompleteFor: (n: number) => `${formatCount(n)} cihaz için eksik`,
+  done: "Tamamlandı",
+  doneFor: (n: number) => `Tamamlandı, ${formatCount(n)} cihaz`,
+
+  // The sentence once the search has ended.
+  took: (duration: string) => `${duration} sürdü. `,
+  searchFailed: "Arama başarısız oldu.",
+  keptBefore: (n: number) => `Arama durmadan önce ${formatCount(n)} cihaz için sonuç geldi.`,
+  noSource: "Hiçbir kaynağa sorulmadı: uygun kaynakların hepsi kapalı.",
+  complete: "Her kaynak, sorulduğu her cihaz için tamamlandı.",
+  finishedNames: (names: string) => `${names} tamamlandı. `,
+  shortNames: (names: string) => `${names} her cihaz için tamamlanmadı; bu yüzden bazı yanıtlar kesin değil.`,
+  /** The last word of a list of names: "Dell, HP ve Lenovo". */
+  and: "ve",
+
+  // Sources.
+  localFolder: "Seçtiğiniz bir klasör",
+  kindNetwork: "Ağ üzerinden aranır",
+  kindLinkOut: "Üretici sayfaları",
+  kindLocal: "Bu bilgisayarda",
+  purposeMetadata: "Arama verileri",
+  purposeDownload: "İndirmeler",
+  purposeLinkOut: "Üretici sayfası",
+
+  // The privacy notice.
+  noticeTitleAccepted: "Bir arama neler gönderir",
+  noticeTitleFirst: "İlk aramadan önce",
+  noticeLead:
+    "Bir arama, açık olan kaynaklara cihazlarınız için daha yeni sürücü olup olmadığını sorar. Hiçbir şey indirmez veya kurmaz. Her kaynağın aldığı bilgiler şunlardır:",
+  noticeEmpty: "Tüm kaynaklar kapalı; bu yüzden bir arama hiçbir şey sormaz. Ayarlar'da bir kaynak açın.",
+  noticeFootBefore: "Herhangi bir kaynağı ",
+  noticeFootLink: "Ayarlar",
+  noticeFootAfter: "'dan kapatabilir, uygulamanın bağlanabileceği tüm adresleri de orada görebilirsiniz.",
+  notNow: "Şimdi değil",
+  saving: "Kaydediliyor…",
+  acceptAndSearch: "Kabul et ve ara",
+  accept: "Kabul et",
+} as const;

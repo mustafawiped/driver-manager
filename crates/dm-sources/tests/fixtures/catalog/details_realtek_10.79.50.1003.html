@@ -1,0 +1,772 @@
+
+
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" dir="ltr" html lang="en">
+<head id="Head1"><meta charset="utf-8" /><meta http-equiv="X-UA-Compatible" content="IE=7" /><link rel="stylesheet" type="text/css" href="Style/catalog.css" /><title>
+	Microsoft Update Catalog
+</title><script type="text/javascript">
+	function supressError(message, url, line)
+	{
+	  var re = /^function\s*([^(]*)\s*\(([^)]*)\)/;
+	  var matches = null;
+	  if (arguments.caller != null) {
+	    matches = re.exec(arguments.caller.callee);
+	  }
+	  var argArray = new Array();
+	  var fName = 'unknown';
+	  if(matches)
+	  {
+	    if(matches[1] && matches[1].toString().length > 0)
+	       fName = matches[1].toString();
+	    if(matches[2] && matches[2].toString().length > 0)
+	    {
+	       var cleanMatches = new String(matches[2]).replace(/\s*/g,'');
+	       argArray = cleanMatches.split(',');
+	    }
+	  }
+	  var args = (argArray.length>0)?'':'none';
+	  for(var i=0; i<argArray.length; i++)
+	  {
+	    args += ((args=='')?'':', ') + argArray[i] + '(' + typeof(arguments.caller[i]) + '):';
+	    args += arguments.caller[i];
+	  }
+	  if(typeof(logger) != typeof(undefined) && logger != null)
+	    logger.log(logger.logLevelFatal, 'JavaScript Error: MESSAGE='+ message + '. URL=' + url + '. LINE='+ line + '. FUNCTION_NAME=' + fName +'. ARGUMENTS=' + args);
+	  else if(typeof(console) != typeof(undefined) && console != null)
+	    console.log('JavaScript Error: MESSAGE='+ message + '. URL=' + url + '. LINE='+ line + '. FUNCTION_NAME=' + fName +'. ARGUMENTS=' + args);
+	  var location = window.location.href.toLowerCase();
+	  if(location.indexOf('ErrorInline.aspx'.toLowerCase()) == -1)
+	    window.location.href = 'ErrorInline.aspx'  + '?id=' + Microsoft.UpdateServices.Catalog.Constants.ErrorScriptError;
+	  return true;
+	}
+	window.onerror = supressError;
+</script></head>
+<body class="mainBody" id="ltr">
+    <form method="post" action="./ScopedViewInline.aspx?updateid=55e4c288-1590-4fed-b4c1-248ebd64da45" id="scopedViewInline">
+<input type="hidden" name="__VIEWSTATE" id="__VIEWSTATE" value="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" />
+
+
+<script src="/ScriptResource.axd?d=NJmAwtEo3Ipnlaxl6CMhvo1TNMxmuCm3vWipRr1QhTdEZPN3WYcpDQ3i508b4uiPXgsjp4ojxa9f2Q2EIb61kD8IFRH6_KkRWm-pshYTEOCa2URUdFYkXhaAgHvGN_MbKdxoLft7Pw9C2iyPbcaM4k5nnpc0j49sSIgU485-oYU1&amp;t=ffffffffbec1863d" type="text/javascript"></script>
+<script src="SiteConstants.aspx?7" type="text/javascript"></script>
+<script src="Script/CommonTypes.js?7" type="text/javascript"></script>
+<script src="Script/DownloadBasket.js?7" type="text/javascript"></script>
+<script src="Script/MasterComponents.js?7" type="text/javascript"></script>
+<script src="Script/ScopedView.js?7" type="text/javascript"></script>
+<script src="Script/HelperMethods.js?7" type="text/javascript"></script>
+<input type="hidden" name="__VIEWSTATEGENERATOR" id="__VIEWSTATEGENERATOR" value="015E8938" />
+        <script type="text/javascript" language="javascript">
+        function pageLoad()
+        {           
+            pageLoadHelper("true");
+        }
+        </script>
+
+        <div class="inlinePadding">
+            <div id="scopedViewHeaderTitleBox" class="dialogHeader" role="banner">
+                <span id="scopedViewHeaderTitleResource">Update Details</span>
+            </div>
+            
+ <div id="contentSection" role="contentinfo">
+       
+    
+    <script type="text/javascript" language="javascript">
+        var scopedViewComponent;
+        var binarySize = new Array();
+
+        ///<summary>
+        ///     This function is called automatically by ASP.NET AJAX framework when the page finishes loading
+        ///</summary>
+        function pageLoadHelper(details)
+        {           
+           var downloadButton = $get('downloadButton'); 
+           var uId = '55e4c288-1590-4fed-b4c1-248ebd64da45';
+           var addToBasketLabel = 'Add to Basket';
+           var removeFromBasketLabel = 'Remove from Basket';
+           var sizeContainer = $get('ScopedViewHandler$size'.replace(/\$/g, '_'));
+           var updateBasketLabel = 'Update Basket';           
+           if(details != "true")
+           {
+                // Get the MasterPageContext object
+                var masterPageContext = createMasterPageComponents(true);
+                if(masterPageContext == null)
+                {
+                    return;
+                }
+                
+                if(typeof(downloadButton) != typeof(Microsoft.UpdateServices.Catalog.Constants.UndefinedValue)
+                    && downloadButton != null)
+                {
+                    downloadButton.value = 'Download Now';
+                    $addHandler(downloadButton, "click", function () { 
+                        //pass in the updateid, size and languages info as language info is needed to know what binaries to downlaod and 
+                        //language info and size info is needed to add the update back to basket if the update is failed or cancled in download process
+                        var updateIDLang = uId 
+                        //if all the check box is present then the language selection is present
+                        var allCheckbox = $get('allLan')    
+                        if(typeof(allCheckbox) != typeof(Microsoft.UpdateServices.Catalog.Constants.UndefinedValue) && allCheckbox != null)
+                        {
+                            updateIDLang += Microsoft.UpdateServices.Catalog.Constants.UpdateInfoSeparator+  scopedViewComponent.getTotalSize() +  scopedViewComponent.getLangSelected(); 
+                        }
+                        //serialize the update selection so on the server this can be de-serialized uing Jason
+                        var serializedUpdateInfo = Sys.Serialization.JavaScriptSerializer.serialize([new Microsoft.UpdateServices.Catalog.Update(updateIDLang)]);
+                        masterPageContext.get_basketForm().updateIDs.value = serializedUpdateInfo;
+                            
+                        var qs = new Microsoft.UpdateServices.Catalog.QueryString(window.location.search);
+                        var downloadDialog = window.open(Microsoft.UpdateServices.Catalog.Constants.PageDownloadDialog + qs.appendErrorsQS("?scopedview=true"),
+                                                Microsoft.UpdateServices.Catalog.Constants.EmptyString,
+                                                'height=460,width=640,status=no,toolbar=no,menubar=no,location=no,scrollbars=yes,resizable=1 ');
+                        if(downloadDialog == null)
+                        {
+                            popupInfo.style.display = "block";
+                        }
+                    });
+                    downloadButton.style.display = "inline";           
+                }
+           }
+           //get all the language elements and attach event to them and build an array to pass to js
+            var inputElments = languageBox.getElementsByTagName("input");
+            var languageCheckboxes = new Array();            
+            for(i=0; i<inputElments.length; i++ )
+            {
+                if(inputElments[i].type == "checkbox" && inputElments[i].id != "allLan")
+                { 
+                    languageCheckboxes.push(inputElments[i]);              
+                    attachEventToCheckbox(inputElments[i]); 
+                }
+            }
+            //add event handler to all language checkbox  
+            var allCheckbox = $get('allLan')
+            if (typeof(allCheckbox) != typeof(Microsoft.UpdateServices.Catalog.Constants.UndefinedValue) && allCheckbox != null) {
+                $addHandler(allCheckbox, "click", function () { scopedViewComponent.allLanguageSelected(); }); 
+            }
+
+            scopedViewComponent = new Microsoft.UpdateServices.Catalog.UI.ScopedView(
+                                            $get('contentSection'), 
+                                            uId, 
+                                            addToBasketLabel, 
+                                            removeFromBasketLabel,
+                                            $get('overView'),
+                                            $get('overviewBox'),
+                                            $get('packageDetails'),
+                                            $get('packageBox'),
+                                            $get('installDetails'),
+                                            $get('installBox'),
+                                            $get('languageSelection'),
+                                            $get('languageBox'),
+                                            languageCheckboxes,
+                                            "",
+                                            sizeContainer,
+                                            updateBasketLabel,
+                                            allCheckbox,
+                                            downloadButton,
+                                            binarySize //array of binary size per locale
+                                            );       
+
+            $addHandler($get('overView'), 'keydown', TextBox_OnKeyDownOverview);
+            $addHandler($get('languageSelection'), 'keydown', TextBox_OnKeyDownLanguage);
+            $addHandler($get('packageDetails'), 'keydown', TextBox_OnKeyDownPackage);
+            $addHandler($get('installDetails'), 'keydown', TextBox_OnKeyDownDetails);
+
+            $get('overView').setAttribute("aria-selected", "true");
+            $get('languageSelection').setAttribute("aria-selected", "false");
+            $get('installDetails').setAttribute("aria-selected", "false");
+            $get('packageDetails').setAttribute("aria-selected", "false");
+
+            $addHandler(overView, "click", function () { scopedViewComponent.switchTab(1); });
+            $addHandler(packageDetails, "click", function () { scopedViewComponent.switchTab(2); });
+            $addHandler(installDetails, "click", function () { scopedViewComponent.switchTab(3); });
+            $addHandler(languageSelection, "click", function () { scopedViewComponent.switchTab(4); });
+            $addHandler(window, "focus", function () { 
+                if (typeof(scopedViewComponent) != typeof(Microsoft.UpdateServices.Catalog.Constants.UndefinedValue)) {
+                    scopedViewComponent.updateLabels("true");
+                }
+            });
+        }
+        
+        function attachEventToCheckbox(languageCheckbox) {
+            $addHandler(languageCheckbox, "click", function () { scopedViewComponent.manageBasketButton(); });
+        }
+
+
+        function TextBox_OnKeyDownOverview(e)
+        {
+            if (e.keyCode == 39)
+            {
+                $get('languageSelection').focus();
+            }
+        }
+
+        function TextBox_OnKeyDownLanguage(e)
+        {
+            if (e.keyCode == 39)
+            {
+                $get('packageDetails').focus();
+            }
+
+            if (e.keyCode == 37)
+            {
+                $get('overView').focus();
+
+            }
+        }
+
+        function TextBox_OnKeyDownPackage(e)
+        {
+            if (e.keyCode == 39)
+            {
+                $get('installDetails').focus();
+            }
+
+            if (e.keyCode == 37)
+            {
+                $get('languageSelection').focus();
+            }
+        }
+
+        function TextBox_OnKeyDownDetails(e)
+        {
+            if (e.keyCode == 37)
+            {
+                $get('packageDetails').focus();
+            }
+        }
+
+        function copyUpdateidToClipboard() {
+            copyTextToClipboard("55e4c288-1590-4fed-b4c1-248ebd64da45");
+        }
+
+        
+
+    </script>
+    <div class="textBottomSpacer labelTitle" id="titleDiv">
+        <span id="ScopedViewHandler_titleText">Realtek Driver Update (10.79.50.1003)</span>
+    </div>
+    <div id="dateDiv" class="textBottomSpacer">
+        <span id="ScopedViewHandler_labelLastModified_Separator" class="labelTitle">Last Modified:</span>
+        <span id="ScopedViewHandler_date">10/3/2025</span>
+    </div>
+    <div id="sizeDiv" class="textBottomSpacer">
+        <span class="labelTitle">Size:</span>
+        <span id="ScopedViewHandler_size">584 KB</span>
+    </div>
+    <div id="updateIdDiv" class="textBottomSpacer">
+        <span class="labelTitle">UpdateID:</span>
+        <span id="ScopedViewHandler_UpdateID">55e4c288-1590-4fed-b4c1-248ebd64da45</span>
+        <input id="downloadSettingsUpdateidButton" class="flatBlueButtonDownloadFittext focus-only" type="button" value="Copy" onclick="copyUpdateidToClipboard()">
+        <div id="liveRegion" aria-live="polite" aria-atomic="true" style="position: absolute; left: -9999px;"></div>
+    </div>
+    <div id="buttonsDiv">
+        <input id="downloadButton" class="flatBlueButton buttonPadding" type="button" style="display: none;" />
+    </div>
+</div>
+<div id="popupInfo" class="poupInfoDiv">
+    <table cellpadding="0" cellspacing="0" border="0">
+        <tr>
+            <td valign="top">
+                <img src="Images/decor_BigInformation.gif" />
+            </td>
+            <td class="poupInfoText">
+                <span id="ScopedViewHandler_textPopupBlocked">If you have a pop-up blocker enabled, the Download window might not open. To open the Download window, configure your pop-blocker to allow pop-ups for this Web site.</span>
+            </td>
+        </tr>
+    </table>
+</div>
+<div id="tabSection" role="tablist">
+    <div class="textLeftPadding textTopPadding">
+        <span id="ScopedViewHandler_labelDetails_Separator">Details:</span>
+    </div>
+    <div id="tabContainer">
+        <a href="#Overview" id="overView" aria-selected="false" role="tab" class="tab tabActive" tabindex="1" ><span id="ScopedViewHandler_labelOverview">Overview</span></a>
+        <a href="#LanguageSelection"  id="languageSelection"  aria-selected="false" role="tab" class="tab tabInactive" tabindex="11"><span id="ScopedViewHandler_labelLangSelection">Language Selection</span></a>
+        <a href="#PackageDetails"  id="packageDetails"  aria-selected="false" role="tab" class="tab tabInactive" tabindex="21"><span id="ScopedViewHandler_labelPkgDetails">Package Details</span></a>
+        <a href="#InstallDetails"  id="installDetails"   aria-selected="false" role="tab" class="tab tabInactive" tabindex="31"><span id="ScopedViewHandler_labelInstallDetails">Install Resources</span></a>        
+    </div>
+</div>
+<div id="tabBody" role="main">
+    <div id="overviewBox">
+        <div id="overviewContentBody" class="tabBodyContentBox">
+            <table cellpadding="0" cellspacing="0" border="0" width="95%">
+                <tr>
+                    <td id="overviewLeftBox">
+                        <div id="descDiv" class="textDoubleSpacer">
+                            <span id="ScopedViewHandler_labelDescription_Separator" class="labelTitle">Description:</span>
+                            <span id="ScopedViewHandler_desc">Realtek Net  driver update released in  October 2025</span>
+                        </div>
+                        
+                        <div id="archDiv">
+                            <span id="ScopedViewHandler_labelArchitecture_Separator" class="labelTitle">Architecture:</span>
+                            
+                                    AMD64
+                                
+                        </div>
+                        <div id="classificationDiv">
+                            <span id="ScopedViewHandler_labelClassification_Separator" class="labelTitle">Classification:</span>
+                            
+                                    Drivers
+                                
+                        </div>                        
+                        <div id="productsDiv">
+                            <span id="ScopedViewHandler_labelSupportedProducts_Separator" class="labelTitle">Supported products:</span>
+                            
+                                    Windows 11 Client, version 24H2 and later, Servicing Drivers
+                                , 
+                                    Windows 11 Client S, version 24H2 and later, Servicing Drivers
+                                , 
+                                    Windows 11 Client S, version 24H2 and later, Upgrade &amp; Servicing Drivers
+                                , 
+                                    Windows 11 Client, version 24H2 and later, Upgrade &amp; Servicing Drivers
+                                
+                        </div>
+                        <div id="languagesDiv">
+                            <span id="ScopedViewHandler_labelSupportedLanguages_Separator" class="labelTitle">Supported languages:</span>
+                            
+                                    Arabic
+                                , 
+                                    Bulgarian
+                                , 
+                                    Chinese (Traditional)
+                                , 
+                                    Czech
+                                , 
+                                    Danish
+                                , 
+                                    German
+                                , 
+                                    Greek
+                                , 
+                                    English
+                                , 
+                                    Spanish
+                                , 
+                                    Finnish
+                                , 
+                                    French
+                                , 
+                                    Hebrew
+                                , 
+                                    Hungarian
+                                , 
+                                    Italian
+                                , 
+                                    Japanese
+                                , 
+                                    Korean
+                                , 
+                                    Dutch
+                                , 
+                                    Norwegian
+                                , 
+                                    Polish
+                                , 
+                                    Portuguese (Brazil)
+                                , 
+                                    Romanian
+                                , 
+                                    Russian
+                                , 
+                                    Croatian
+                                , 
+                                    Slovak
+                                , 
+                                    Swedish
+                                , 
+                                    Thai
+                                , 
+                                    Turkish
+                                , 
+                                    Ukrainian
+                                , 
+                                    Slovenian
+                                , 
+                                    Estonian
+                                , 
+                                    Latvian
+                                , 
+                                    Lithuanian
+                                , 
+                                    Chinese (Simplified)
+                                , 
+                                    Portuguese (Portugal)
+                                , 
+                                    Serbian (Latin)
+                                , 
+                                    Chinese - Hong Kong SAR
+                                
+                        </div>
+                    </td>
+                    <td id="overviewRightBox">
+                        
+                        <div id="ScopedViewHandler_DriverInfo">
+                            <div id="companyDiv">
+                                <span id="ScopedViewHandler_labelCompany_Separator" class="labelTitle">Company:</span>
+                                <span id="ScopedViewHandler_company">Realtek Semiconductor Corp</span>
+                            </div>
+                            <div id="manufacturerDiv">
+                                <span id="ScopedViewHandler_labelDriverManufacturer_Separator" class="labelTitle">Driver Manufacturer:</span>
+                                <span id="ScopedViewHandler_labelSeparator" class="labelTitle"></span>
+                                <span id="ScopedViewHandler_manufacturer">Realtek</span>
+                            </div>
+                            <div id="driverClassDiv">
+                                <span id="ScopedViewHandler_labelDriverClass_Separator" class="labelTitle">Driver Class:</span>
+                                <span id="ScopedViewHandler_driverClass">Networking</span>
+                            </div>                            
+                            <div id="driverModelDiv">
+                                <span id="ScopedViewHandler_labelDriverModel_Separator" class="labelTitle">Driver Model:</span>
+                                <span id="ScopedViewHandler_driverModel">Realtek PCIe GbE Family Controller</span>
+                            </div>
+                            <div id="driverProviderDiv">
+                                <span id="ScopedViewHandler_labelDriverProvider_Separator" class="labelTitle">Driver Provider:</span>
+                                <span id="ScopedViewHandler_driverProvider">Realtek</span>
+                            </div>
+                            <div id="versionDiv">
+                                <span id="ScopedViewHandler_labelDriverVersion_Separator" class="labelTitle">Version:</span>
+                                <span id="ScopedViewHandler_version">10.79.50.1003</span>
+                            </div>
+                            <div id="versionDateDiv" class="textDoubleSpacer">
+                                <span id="ScopedViewHandler_labelDriverVersionDate_Separator" class="labelTitle">Version Date:</span>
+                                <span id="ScopedViewHandler_versionDate">10/3/2025</span>
+                            </div>
+                        </div>
+                        <div id="moreInfoDiv" class="textDoubleSpacer">
+                            <span id="ScopedViewHandler_labelMoreInfo_Separator" class="labelTitle">More information:</span>
+                            
+                                    <div>
+                                        <a target="catalogNew" tabindex="2" href="https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/hardware-submission-support" class ="contentTextItemSpacerNoBreakLink">
+                                            https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/hardware-submission-support
+                                        </a>
+                                    </div>
+                                
+                        </div>
+                        <div id="suportUrlDiv" class="textDoubleSpacer">
+                            <span id="ScopedViewHandler_labelSupportUrl_Separator" class="labelTitle">Support Url:</span>
+                            
+                                    <div>
+                                        <a target="catalogNew" tabindex="3" href="https://support.microsoft.com/select/?target=hub" class = "contentTextItemSpacerNoBreakLink">
+                                            https://support.microsoft.com/select/?target=hub
+                                        </a>
+                                    </div>
+                                
+                        </div>
+                    </td>
+                </tr>
+            </table>
+        </div>
+    </div>
+    <div id="packageBox" style="display: none">
+        
+        <div id="ScopedViewHandler_driverPackage">
+            <div class="tabBodyContentBox tabDriverPackageBodyContentBox boxTitleContainer">
+                <span id="ScopedViewHandler_labelSupportedHWIDs" class="boxTitleDetails">Supported Hardware IDs</span>
+                <div class="tabDriverPackageContentBox" id="driverhwIDs" TABINDEX="1">
+                    
+                            <div style="padding-bottom: 0.3em;">
+                                pci\ven_10ec&amp;dev_8168&amp;subsys_337517aa&amp;rev_1b
+                            </div>
+                        
+                            <div style="padding-bottom: 0.3em;">
+                                pci\ven_10ec&amp;dev_8168&amp;subsys_337717aa&amp;rev_1b
+                            </div>
+                        
+                            <div style="padding-bottom: 0.3em;">
+                                pci\ven_10ec&amp;dev_8168&amp;subsys_338017aa&amp;rev_1b
+                            </div>
+                        
+                            <div style="padding-bottom: 0.3em;">
+                                pci\ven_10ec&amp;dev_8168&amp;subsys_338117aa&amp;rev_1b
+                            </div>
+                        
+                            <div style="padding-bottom: 0.3em;">
+                                pci\ven_10ec&amp;dev_8168&amp;subsys_338217aa&amp;rev_1b
+                            </div>
+                        
+                            <div style="padding-bottom: 0.3em;">
+                                pci\ven_10ec&amp;dev_8168&amp;subsys_339717aa&amp;rev_1b
+                            </div>
+                        
+                            <div style="padding-bottom: 0.3em;">
+                                pci\ven_10ec&amp;dev_8168&amp;subsys_339817aa&amp;rev_1b
+                            </div>
+                        
+                            <div style="padding-bottom: 0.3em;">
+                                pci\ven_10ec&amp;dev_8168&amp;subsys_339917aa&amp;rev_1b
+                            </div>
+                        
+                            <div style="padding-bottom: 0.3em;">
+                                pci\ven_10ec&amp;dev_8168&amp;subsys_339a17aa&amp;rev_1b
+                            </div>
+                        
+                            <div style="padding-bottom: 0.3em;">
+                                pci\ven_10ec&amp;dev_8168&amp;subsys_33b317aa&amp;rev_1b
+                            </div>
+                        
+                            <div style="padding-bottom: 0.3em;">
+                                pci\ven_10ec&amp;dev_8168&amp;subsys_378917aa&amp;rev_1b
+                            </div>
+                        
+                            <div style="padding-bottom: 0.3em;">
+                                pci\ven_10ec&amp;dev_8168&amp;subsys_33ab17aa&amp;rev_1a
+                            </div>
+                        
+                            <div style="padding-bottom: 0.3em;">
+                                pci\ven_10ec&amp;dev_8168&amp;subsys_33ba17aa&amp;rev_1a
+                            </div>
+                        
+                </div>
+            </div>
+            <div class="tabBodyContentBox tabDriverPackageBodyContentBox boxTitleContainer">
+                <span id="ScopedViewHandler_labelSupportedUpdateIDs" class="boxTitleDetails">Supported Update IDs</span>
+                <div class="tabDriverPackageContentBox" id="driverupdateIDs" TABINDEX="1">
+                    
+                            <div style="padding-bottom: 0.3em;">
+                                55e4c288-1590-4fed-b4c1-248ebd64da45
+                            </div>
+                        
+                </div>
+            </div>
+        </div>
+    </div>
+    <div id="languageBox" style="display: none">
+        <div id="ScopedViewHandler_Div2">
+            <div id ="languageContentBody" class="tabBodyContentBox boxTitleContainer">
+                
+                        <table width="90%" cellpadding="0" cellspacing="0" border="0">
+                    
+                        <tr>
+                            <td style="width:50%" class="textAlignLeft">
+                                <span>Arabic</span>
+                            </td>
+                    
+                            <td>
+                                <span>Bulgarian</span>
+                            </td>
+                        </tr>
+                    
+                        <tr>
+                            <td style="width:50%" class="textAlignLeft">
+                                <span>Chinese (Traditional)</span>
+                            </td>
+                    
+                            <td>
+                                <span>Czech</span>
+                            </td>
+                        </tr>
+                    
+                        <tr>
+                            <td style="width:50%" class="textAlignLeft">
+                                <span>Danish</span>
+                            </td>
+                    
+                            <td>
+                                <span>German</span>
+                            </td>
+                        </tr>
+                    
+                        <tr>
+                            <td style="width:50%" class="textAlignLeft">
+                                <span>Greek</span>
+                            </td>
+                    
+                            <td>
+                                <span>English</span>
+                            </td>
+                        </tr>
+                    
+                        <tr>
+                            <td style="width:50%" class="textAlignLeft">
+                                <span>Spanish</span>
+                            </td>
+                    
+                            <td>
+                                <span>Finnish</span>
+                            </td>
+                        </tr>
+                    
+                        <tr>
+                            <td style="width:50%" class="textAlignLeft">
+                                <span>French</span>
+                            </td>
+                    
+                            <td>
+                                <span>Hebrew</span>
+                            </td>
+                        </tr>
+                    
+                        <tr>
+                            <td style="width:50%" class="textAlignLeft">
+                                <span>Hungarian</span>
+                            </td>
+                    
+                            <td>
+                                <span>Italian</span>
+                            </td>
+                        </tr>
+                    
+                        <tr>
+                            <td style="width:50%" class="textAlignLeft">
+                                <span>Japanese</span>
+                            </td>
+                    
+                            <td>
+                                <span>Korean</span>
+                            </td>
+                        </tr>
+                    
+                        <tr>
+                            <td style="width:50%" class="textAlignLeft">
+                                <span>Dutch</span>
+                            </td>
+                    
+                            <td>
+                                <span>Norwegian</span>
+                            </td>
+                        </tr>
+                    
+                        <tr>
+                            <td style="width:50%" class="textAlignLeft">
+                                <span>Polish</span>
+                            </td>
+                    
+                            <td>
+                                <span>Portuguese (Brazil)</span>
+                            </td>
+                        </tr>
+                    
+                        <tr>
+                            <td style="width:50%" class="textAlignLeft">
+                                <span>Romanian</span>
+                            </td>
+                    
+                            <td>
+                                <span>Russian</span>
+                            </td>
+                        </tr>
+                    
+                        <tr>
+                            <td style="width:50%" class="textAlignLeft">
+                                <span>Croatian</span>
+                            </td>
+                    
+                            <td>
+                                <span>Slovak</span>
+                            </td>
+                        </tr>
+                    
+                        <tr>
+                            <td style="width:50%" class="textAlignLeft">
+                                <span>Swedish</span>
+                            </td>
+                    
+                            <td>
+                                <span>Thai</span>
+                            </td>
+                        </tr>
+                    
+                        <tr>
+                            <td style="width:50%" class="textAlignLeft">
+                                <span>Turkish</span>
+                            </td>
+                    
+                            <td>
+                                <span>Ukrainian</span>
+                            </td>
+                        </tr>
+                    
+                        <tr>
+                            <td style="width:50%" class="textAlignLeft">
+                                <span>Slovenian</span>
+                            </td>
+                    
+                            <td>
+                                <span>Estonian</span>
+                            </td>
+                        </tr>
+                    
+                        <tr>
+                            <td style="width:50%" class="textAlignLeft">
+                                <span>Latvian</span>
+                            </td>
+                    
+                            <td>
+                                <span>Lithuanian</span>
+                            </td>
+                        </tr>
+                    
+                        <tr>
+                            <td style="width:50%" class="textAlignLeft">
+                                <span>Chinese (Simplified)</span>
+                            </td>
+                    
+                            <td>
+                                <span>Portuguese (Portugal)</span>
+                            </td>
+                        </tr>
+                    
+                        <tr>
+                            <td style="width:50%" class="textAlignLeft">
+                                <span>Serbian (Latin)</span>
+                            </td>
+                    
+                            <td>
+                                <span>Chinese - Hong Kong SAR</span>
+                            </td>
+                        </tr>
+                    
+                        </table>
+                    
+                
+            </div>
+        </div>
+    </div>
+    <div id="installBox" style="display: none">       
+        <div class="tabBodyContentBox" TABINDEX="1">
+            <div id="rebootBehaviorDiv">
+                <span id="ScopedViewHandler_labelRebooBehavior_Separator" class="labelTitle">Restart behavior:</span>
+                <span id="ScopedViewHandler_rebootBehavior">Can request restart</span>
+            </div>
+            <div id="userInputDiv">
+                <span id="ScopedViewHandler_labelRequiresInput_Separator" class="labelTitle">May request user input:</span>
+                <span id="ScopedViewHandler_userInput">No</span>
+            </div>
+            <div id="installationImpactDiv">
+                <span id="ScopedViewHandler_labelInstallationImpact_Separator" class="labelTitle">Must be installed exclusively:</span>
+                <span id="ScopedViewHandler_installationImpact"></span>
+            </div>
+            <div id="connectivityDiv">
+                <span id="ScopedViewHandler_labelInstallRequiresConnectivity_Separator" class="labelTitle">Requires network connectivity:</span>
+                <span id="ScopedViewHandler_connectivity">No</span>
+            </div>            
+            <div id="uninstallNotesDiv">                
+                <span id="ScopedViewHandler_labelUninstallNotes_Separator" class="labelTitle">Uninstall Notes:</span>
+                
+                        <div>
+                            n/a
+                        </div>
+                    
+            </div>
+             <div id="uninstallStepsDiv">                
+                <span id="ScopedViewHandler_labelUninstallSteps_Separator" class="labelTitle">Uninstall Steps:</span>
+                
+                        <div>
+                            n/a
+                        </div>
+                    
+            </div>
+        </div>
+    </div>
+</div>
+<span id="addToBasketButtonText" class="notVisible">
+    Add to Basket
+</span><span id="removeFromBasketButtonText" class="notVisible">
+    Remove from Basket
+ </span><span id="updateBasketButtonText" class="notVisible">
+    Update Basket
+</span>
+
+            <div class="inlineCloseButtonCenter textAlignCenter">
+                <a href="#Close" id="close" role="button" onclick="window.close()" class="flatBlueButtonClose flatBlueButtonGeneric" ><span id="labelOverview">Close</span></a>
+            </div>
+        </div>
+    </form>
+</body>
+</html>
+

@@ -5,11 +5,21 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
-# Phase 2: inventory and status only. Search, matching, plans and jobs arrive in
-# Phases 3 and 4. Platform access goes through the `dm-core` traits; this crate does
-# not depend on `dm-windows` (ARCHITECTURE.md section 5).
+# Inventory and status (Phase 2); search fan-out, matching, explanations and settings
+# (Phase 3); plans, jobs (download, CAB extraction, verification, the ranking oracle, the
+# elevated helper), history and log reading (Phase 4). Platform access goes through the
+# `dm-core` traits; this crate does not depend on `dm-windows` or `dm-sources`: sources
+# arrive as `Arc<dyn DriverSource>` (ARCHITECTURE.md section 5).
 [dependencies]
+async-trait.workspace = true
+cab.workspace = true
 dm-core.workspace = true
+dm-net.workspace = true
+hex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
 time.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+uuid.workspace = true

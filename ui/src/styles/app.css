@@ -42,7 +42,9 @@
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
-  max-width: 100%;
+  /* The column less the left margin below: with longer action labels the column narrows,
+     and a plain 100% would push the button into the actions. */
+  max-width: calc(100% - (var(--detail-pad-x) - 10px));
   height: 32px;
   /* The icon starts where the detail content starts: the pane's border and padding, less
      this button's own border and padding. */

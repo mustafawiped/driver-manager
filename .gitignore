@@ -6,3 +6,4 @@
 /ui/src/dev/*.local.json
 /graphify-out/
 /.claude/settings.local.json
+.superpowers/

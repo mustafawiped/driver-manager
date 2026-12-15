@@ -1,0 +1,3 @@
+# Saved vendor responses are compared byte for byte (the Lenovo catalog pins each
+# descriptor by SHA-256), so git must never rewrite their line endings.
+* -text

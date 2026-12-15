@@ -1,0 +1,593 @@
+/* The assistant (D45): the conversation view in the detail pane, its replies as Markdown,
+   and its section of Settings. The same vocabulary as the rest: hairline sheets, ink for
+   choices, muted ink for what happens around a reply, hue only for errors. */
+
+/* Header views: in narrow windows the Assistant button, and below that History and Settings
+   too, show their icon alone, so the PC identity keeps room. The names stay for screen
+   readers, and each button keeps its tooltip. */
+@media (max-width: 1140px) {
+  .header-assistant {
+    width: 34px;
+    padding: 0;
+  }
+
+  .header-assistant .header-view-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 1040px) {
+  .header-view {
+    width: 34px;
+    padding: 0;
+  }
+
+  .header-view .header-view-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* Short windows: the conversation gets the height; the view's description goes. */
+@media (max-height: 760px) {
+  .assistant-head {
+    padding-top: var(--space-5);
+  }
+
+  .assistant-head .detail-sub {
+    display: none;
+  }
+}
+
+.detail-ask {
+  margin-top: var(--space-4);
+}
+
+/* View ---------------------------------------------------------------------------------- */
+
+.assistant {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  animation: fade-in var(--fade) var(--ease);
+}
+
+.assistant-head {
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  max-width: calc(var(--detail-max) + 2 * var(--detail-pad-x));
+  padding: 32px var(--detail-pad-x) var(--space-4);
+}
+
+.assistant-model {
+  font-size: var(--text-13);
+}
+
+.assistant-reset {
+  margin-top: 4px;
+}
+
+.assistant-pad {
+  max-width: calc(var(--detail-max) + 2 * var(--detail-pad-x));
+  padding: var(--space-4) var(--detail-pad-x) 56px;
+}
+
+.assistant-setup-reason {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--ink);
+  font-weight: var(--weight-medium);
+}
+
+.assistant-setup-reason svg {
+  margin-top: 2px;
+  color: var(--ink-2);
+}
+
+.assistant-log {
+  flex: 1;
+  min-height: 0;
+  border-top: 1px solid var(--rule);
+}
+
+.assistant-turns {
+  display: grid;
+  gap: var(--space-6);
+  max-width: calc(var(--detail-max) + 2 * var(--detail-pad-x));
+  padding: var(--space-6) var(--detail-pad-x) var(--space-8);
+}
+
+.assistant-empty {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 64ch;
+  color: var(--ink-2);
+}
+
+.assistant-examples {
+  display: grid;
+  gap: 4px;
+  padding-left: 1.25em;
+  list-style: disc;
+  color: var(--ink);
+}
+
+.assistant-empty-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--ink-3);
+  font-size: var(--text-13);
+}
+
+.assistant-empty-note svg {
+  margin-top: 2px;
+}
+
+/* Turns */
+
+.turn {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.turn-who {
+  color: var(--ink-3);
+  font-size: var(--text-12);
+  font-weight: var(--weight-medium);
+}
+
+.turn-user .turn-text {
+  max-width: 100%;
+  padding: 10px 14px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-strip);
+  background: var(--sheet-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.turn-assistant > * {
+  max-width: 100%;
+}
+
+.assistant-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.assistant-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 24px;
+  padding: 2px 10px 2px 8px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-pill);
+  color: var(--ink-2);
+  font-size: var(--text-12);
+}
+
+.assistant-chip span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.assistant-chip svg {
+  color: var(--ink-3);
+}
+
+.assistant-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-3);
+  font-size: var(--text-13);
+}
+
+.assistant-note {
+  color: var(--ink-3);
+  font-size: var(--text-12);
+}
+
+.assistant-sources {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--rule);
+}
+
+.assistant-sources-title {
+  color: var(--ink-2);
+  font-size: var(--text-13);
+  font-weight: var(--weight-medium);
+}
+
+.assistant-sources ul {
+  display: grid;
+  gap: 6px;
+}
+
+.assistant-sources li {
+  display: grid;
+  gap: 1px;
+  font-size: var(--text-13);
+}
+
+.assistant-source-title {
+  color: var(--ink);
+}
+
+.assistant-sources .md-url {
+  color: var(--ink-3);
+  font-size: var(--text-12);
+}
+
+.assistant-suggestion {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  width: 100%;
+  padding: 12px 16px 14px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-strip);
+}
+
+.assistant-suggestion-reason {
+  font-weight: var(--weight-medium);
+  text-wrap: pretty;
+}
+
+.assistant-suggestion-note {
+  color: var(--ink-2);
+  font-size: var(--text-13);
+  text-wrap: pretty;
+}
+
+.assistant-suggestion .button {
+  margin-top: 4px;
+}
+
+.assistant-stop {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: var(--text-13);
+}
+
+.assistant-stop svg {
+  margin-top: 3px;
+  color: var(--ink-3);
+}
+
+.turn .assistant-error {
+  width: 100%;
+  margin-top: 0;
+}
+
+.assistant-usage {
+  color: var(--ink-3);
+  font-size: var(--text-12);
+}
+
+/* Composer */
+
+.assistant-compose {
+  display: grid;
+  gap: var(--space-2);
+  max-width: calc(var(--detail-max) + 2 * var(--detail-pad-x));
+  padding: var(--space-3) var(--detail-pad-x) var(--space-4);
+}
+
+.assistant-compose-error {
+  color: var(--problem);
+  font-size: var(--text-13);
+  font-weight: var(--weight-medium);
+}
+
+.assistant-context {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.assistant-context .tag {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.assistant-context-remove {
+  width: 24px;
+  height: 24px;
+}
+
+.assistant-input {
+  width: 100%;
+  min-height: calc(3lh + 18px);
+  max-height: 40vh;
+  padding: 8px 10px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  color: var(--ink);
+  font: inherit;
+  resize: none;
+  field-sizing: content;
+}
+
+.assistant-input:hover {
+  border-color: var(--ink-3);
+}
+
+.assistant-input:focus-visible {
+  border-color: var(--ink);
+  outline: 1px solid var(--ink);
+  outline-offset: 0;
+}
+
+.assistant-input::placeholder {
+  color: var(--ink-3);
+  opacity: 1;
+}
+
+/* Read-only while a reply is written; it keeps keyboard focus. */
+.assistant-input[aria-disabled="true"] {
+  border-color: var(--rule);
+  background: var(--sheet-2);
+  color: var(--ink-2);
+}
+
+.assistant-compose-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.assistant-hint {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-3);
+  font-size: var(--text-12);
+}
+
+.assistant-counter {
+  color: var(--ink-2);
+  font-size: var(--text-12);
+  white-space: nowrap;
+}
+
+.assistant-counter.is-full {
+  color: var(--problem);
+  font-weight: var(--weight-medium);
+}
+
+/* Markdown ------------------------------------------------------------------------------- */
+
+.md {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  max-width: 72ch;
+  overflow-wrap: anywhere;
+}
+
+.md :is(h3, h4, h5) {
+  margin-top: 6px;
+  line-height: var(--leading-title);
+}
+
+.md-h1 {
+  font-size: var(--text-16);
+  font-weight: var(--weight-bold);
+}
+
+.md-h2 {
+  font-size: var(--text-14);
+  font-weight: var(--weight-bold);
+}
+
+.md-h3 {
+  font-size: var(--text-14);
+  font-weight: var(--weight-medium);
+}
+
+.md strong {
+  font-weight: var(--weight-bold);
+}
+
+.md-list {
+  display: grid;
+  gap: 4px;
+  padding-left: 1.4em;
+}
+
+.md-ul {
+  list-style: disc;
+}
+
+.md-ol {
+  list-style: decimal;
+}
+
+.md-list .md-list {
+  margin-top: 4px;
+}
+
+.md-list > li > .md-list:first-child {
+  margin-top: 0;
+}
+
+.md-list > li > p + * {
+  margin-top: 6px;
+}
+
+.md-code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--neutral-bg);
+  font-size: 0.9em;
+}
+
+.md-pre {
+  max-height: 360px;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-strip);
+  background: var(--sheet-2);
+  font-size: var(--text-13);
+  line-height: 1.5;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+.md-quote {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--rule-strong);
+  color: var(--ink-2);
+}
+
+.md-rule {
+  width: 100%;
+  height: 0;
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--rule);
+}
+
+.md-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-strip);
+}
+
+.md-table {
+  border-collapse: collapse;
+  font-size: var(--text-13);
+}
+
+.md-table :is(th, td) {
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: normal;
+}
+
+.md-table th {
+  color: var(--ink-2);
+  font-weight: var(--weight-medium);
+}
+
+.md-table tbody td {
+  border-top: 1px solid var(--rule);
+}
+
+/* URLs are text to select and copy, not links. */
+.md-url {
+  font-size: 0.92em;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+/* Settings section -------------------------------------------------------------------- */
+
+.assistant-sends {
+  display: grid;
+  gap: 4px;
+  max-width: 64ch;
+  margin-bottom: 14px;
+  padding-left: 1.25em;
+  list-style: disc;
+  color: var(--ink-2);
+}
+
+.assistant-terms {
+  color: var(--ink);
+}
+
+.assistant-key-stored {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.assistant-key-stored svg {
+  color: var(--ink-2);
+}
+
+.assistant-key-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.assistant-key-form {
+  display: grid;
+  gap: 6px;
+  max-width: 64ch;
+}
+
+.assistant-key-label {
+  font-weight: var(--weight-medium);
+}
+
+.assistant-key-help {
+  color: var(--ink-2);
+  font-size: var(--text-13);
+}
+
+.assistant-key-row {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: 4px;
+}
+
+.assistant-key-input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  font-size: var(--text-13);
+}
+
+.assistant-key-input:hover {
+  border-color: var(--ink-3);
+}
+
+.assistant-key-input:focus-visible {
+  border-color: var(--ink);
+  outline: 1px solid var(--ink);
+  outline-offset: 0;
+}
+
+.assistant-key-input[aria-invalid="true"] {
+  border-color: var(--problem);
+}
+
+.assistant-key-form .notice-error {
+  margin-top: 2px;
+}

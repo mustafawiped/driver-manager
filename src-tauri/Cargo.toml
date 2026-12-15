@@ -13,9 +13,17 @@ name = "driver_manager_lib"
 tauri-build.workspace = true
 
 [dependencies]
+async-trait.workspace = true
+# The assistant (D45): the Messages API client, its tools and the conversation.
+dm-assistant.workspace = true
 dm-core.workspace = true
 dm-pipeline.workspace = true
+# The job runner's download clients take a `NetConfig`.
+dm-net.workspace = true
+dm-sources.workspace = true
 tauri.workspace = true
+# The search command awaits blocking file work; `examples/dump_snapshot.rs` uses it too.
+tokio.workspace = true
 serde_json.workspace = true
 time.workspace = true
 tracing.workspace = true
@@ -28,7 +36,3 @@ dirs.workspace = true
 # The composition root picks the platform implementation of the `dm-core` traits.
 [target.'cfg(windows)'.dependencies]
 dm-windows.workspace = true
-
-# For `examples/dump_snapshot.rs`, a development tool.
-[dev-dependencies]
-tokio.workspace = true

@@ -1,5 +1,8 @@
+use crate::ts;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+
+use crate::search::StopReason;
 
 /// Stable, machine-readable error codes. The UI switches on these, never on messages.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
@@ -103,6 +106,35 @@ pub struct PlatformError {
     pub message: String,
 }
 
+impl PlatformError {
+    /// Win32 `ERROR_CANCELLED`: the work stopped because the caller cancelled it.
+    pub const CANCELLED: u32 = 1223;
+    /// Win32 `ERROR_TIMEOUT`: the work stopped because its time budget ran out.
+    pub const TIMED_OUT: u32 = 1460;
+
+    /// The error a budgeted platform call returns when its `Budget` stops it (D37).
+    pub fn stopped(api: &'static str, reason: StopReason) -> Self {
+        let (code, message) = match reason {
+            StopReason::Cancelled => (Self::CANCELLED, "cancelled"),
+            StopReason::OutOfTime => (Self::TIMED_OUT, "time budget ran out"),
+        };
+        Self {
+            api,
+            code,
+            message: message.to_owned(),
+        }
+    }
+
+    /// `Some` when the call stopped because of its budget, not because it failed.
+    pub fn stop_reason(&self) -> Option<StopReason> {
+        match self.code {
+            Self::CANCELLED => Some(StopReason::Cancelled),
+            Self::TIMED_OUT => Some(StopReason::OutOfTime),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum BlockReason {
     #[error("not an https URL")]
@@ -130,6 +162,11 @@ pub enum SourceError {
     },
     #[error("source unavailable: {0}")]
     Unavailable(String),
+    /// A signed source document (a vendor catalog CAB, ARCHITECTURE.md 9.3) failed its
+    /// Authenticode check or carries another signer than the source's pin. Fails closed:
+    /// nothing from the document is used.
+    #[error("signature check failed: {detail}")]
+    SignatureInvalid { detail: String },
     #[error(transparent)]
     Platform(#[from] PlatformError),
 }
@@ -180,7 +217,11 @@ pub enum InstallError {
 
 impl From<PlatformError> for AppError {
     fn from(e: PlatformError) -> Self {
-        AppError::new(ErrorCode::Platform, "A Windows API call failed.").with_detail(e.to_string())
+        AppError::new(
+            ErrorCode::Platform,
+            ts!(tr: "Bir Windows API çağrısı başarısız oldu.", en: "A Windows API call failed."),
+        )
+        .with_detail(e.to_string())
     }
 }
 
@@ -199,9 +240,14 @@ impl From<SourceError> for AppError {
             SourceError::Blocked { .. } => ErrorCode::HostNotAllowed,
             SourceError::FormatChanged { .. } => ErrorCode::SourceFormatChanged,
             SourceError::Unavailable(_) => ErrorCode::SourceUnavailable,
+            SourceError::SignatureInvalid { .. } => ErrorCode::SignatureInvalid,
             SourceError::Platform(_) => ErrorCode::Platform,
         };
-        AppError::new(code, "A driver source failed.").with_detail(e.to_string())
+        AppError::new(
+            code,
+            ts!(tr: "Bir sürücü kaynağı başarısız oldu.", en: "A driver source failed."),
+        )
+        .with_detail(e.to_string())
     }
 }
 
@@ -215,8 +261,7 @@ impl From<VerifyError> for AppError {
             VerifyError::Malformed(_) => ErrorCode::PackageInvalid,
             VerifyError::Platform(_) => ErrorCode::Platform,
         };
-        AppError::new(code, "The package failed verification and was blocked.")
-            .with_detail(e.to_string())
+        AppError::new(code, ts!(tr: "Paket doğrulamadan geçemedi ve engellendi.", en: "The package failed verification and was blocked.")).with_detail(e.to_string())
     }
 }
 
@@ -234,6 +279,40 @@ impl From<InstallError> for AppError {
             InstallError::NotBetter => ErrorCode::RankNotBetter,
             InstallError::Helper(_) => ErrorCode::HelperFailed,
         };
-        AppError::new(code, "The driver change did not complete.").with_detail(detail)
+        AppError::new(
+            code,
+            ts!(tr: "Sürücü değişikliği tamamlanmadı.", en: "The driver change did not complete."),
+        )
+        .with_detail(detail)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_source_signature_is_a_security_block() {
+        let e = AppError::from(SourceError::SignatureInvalid {
+            detail: "the catalog is not signed by Dell Technologies Inc.".into(),
+        });
+        assert_eq!(e.code, ErrorCode::SignatureInvalid);
+        assert!(e.code.is_security_block());
+        assert!(!e.retriable);
+        assert!(e.detail.unwrap().contains("Dell Technologies Inc."));
+    }
+
+    #[test]
+    fn stopped_platform_calls_keep_their_reason() {
+        for reason in [StopReason::Cancelled, StopReason::OutOfTime] {
+            let e = PlatformError::stopped("IUpdateSearcher::EndSearch", reason);
+            assert_eq!(e.stop_reason(), Some(reason));
+        }
+        let failed = PlatformError {
+            api: "SetupDiBuildDriverInfoList",
+            code: 5,
+            message: "access denied".into(),
+        };
+        assert_eq!(failed.stop_reason(), None);
     }
 }

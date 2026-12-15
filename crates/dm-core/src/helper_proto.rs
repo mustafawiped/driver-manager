@@ -3,11 +3,13 @@ use serde::{Deserialize, Serialize};
 use crate::{
     ids::{CandidateId, DeviceId, HistoryId, JobId, SourceId},
     job::{ItemOutcome, JobEvent},
+    lang::Language,
     plan::RiskFlag,
     version::{DriverDate, DriverVersion},
 };
 
-pub const HELPER_PROTOCOL_VERSION: u32 = 1;
+/// 2: `HelperJob::language`.
+pub const HELPER_PROTOCOL_VERSION: u32 = 2;
 
 /// Largest pipe message either side accepts: 16 MiB. The app checks the serialized job
 /// against it before it launches the helper.
@@ -25,6 +27,8 @@ pub struct HelperJob {
     /// whose items are all `DeleteBackup` changes no driver: the helper creates no point
     /// and ignores `proceed_without_restore_point` (`RestorePointPlan::NotNeeded`).
     pub restore_point_description: String,
+    /// The app's language: the helper's dialog, log lines and outcome messages use it.
+    pub language: Language,
     /// The user agreed (`Confirmation`) to continue if Windows creates no new restore
     /// point. When `false` and no new point is created, the helper changes nothing. A job
     /// whose items are all `DeleteBackup` tries no point, so it ignores this field

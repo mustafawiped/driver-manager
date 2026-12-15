@@ -1,11 +1,12 @@
 import { Check } from "lucide-react";
+import { tr } from "../i18n";
 import { CopyButton } from "./CopyButton";
 import { MachineText } from "./MachineText";
 import { Subsection } from "./Section";
 
 interface IdListProps {
   title: string;
-  /** Singular noun for copy buttons: "hardware ID". */
+  /** Noun for copy buttons: "donanım kimliği". */
   noun: string;
   ids: readonly string[];
   /** `driver.matchingDeviceId`; compared without case. */
@@ -18,7 +19,7 @@ export function IdList({ title, noun, ids, matched }: IdListProps) {
   return (
     <Subsection title={title} count={ids.length}>
       {ids.length === 0 ? (
-        <p className="empty-note">Windows reported none.</p>
+        <p className="empty-note">{tr.devices.idsNone}</p>
       ) : (
         <ul className="idlist">
           {ids.map((id, i) => (
@@ -29,7 +30,7 @@ export function IdList({ title, noun, ids, matched }: IdListProps) {
               {match !== null && id.toLowerCase() === match ? (
                 <span className="tag">
                   <Check size={14} />
-                  Matched the installed driver
+                  {tr.devices.idMatched}
                 </span>
               ) : null}
               <CopyButton value={id} label={`${noun} ${i + 1}`} />

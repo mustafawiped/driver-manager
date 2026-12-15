@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Prepares %ProgramData%\DriverManager (ARCHITECTURE.md sections 4.3, 13.1 T7 and 18).
+
+  The MSI does not create the folder with WiX permission tables: a folder or junction that
+  same-user malware planted there first would be followed by an installer running as
+  SYSTEM. Instead a deferred, non-impersonated custom action runs the installed helper in
+  its `prepare-data-dir` mode. The helper opens the folder without following reparse
+  points, deletes a folder that fails its checks (never a junction's target), and recreates
+  it with the protected DACL D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA) and the children that
+  section 18 lists.
+
+  The folder survives uninstall on purpose: history.jsonl and the backups belong to the
+  user's PC, not to this version of the app.
+
+  Tauri links this fragment through `bundle.windows.wix.componentRefs`
+  ("DataDirPrepareComponent"); WiX then links the whole fragment, custom action included.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <DirectoryRef Id="INSTALLDIR">
+      <Component Id="DataDirPrepareComponent" Guid="5a0f3c8e-6d3b-4c1e-9b7a-2f4e8d1c6a90" Win64="yes">
+        <RegistryValue Root="HKLM" Key="Software\DriverManager" Name="DataDirPrepared"
+                       Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <CustomAction Id="PrepareDataDir"
+                  Directory="INSTALLDIR"
+                  ExeCommand="&quot;[INSTALLDIR]dm-helper.exe&quot; --prepare-data-dir"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="check" />
+
+    <InstallExecuteSequence>
+      <!-- On install and repair, not on uninstall: the helper is gone by then. -->
+      <Custom Action="PrepareDataDir" After="InstallFiles">NOT REMOVE~="ALL"</Custom>
+    </InstallExecuteSequence>
+  </Fragment>
+</Wix>

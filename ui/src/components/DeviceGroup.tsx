@@ -1,6 +1,7 @@
 import { ChevronDown } from "lucide-react";
 import { memo, useCallback, useId } from "react";
 import type { DeviceId } from "../bindings/DeviceId";
+import { tr } from "../i18n";
 import { cx } from "../lib/cx";
 import type { DeviceGroup as Group } from "../lib/devices";
 import { CategoryIcon } from "./CategoryIcon";
@@ -15,6 +16,8 @@ interface DeviceGroupProps {
   /** The list's tab stop, when it is in this group: `group:<key>` or `row:<id>`. */
   tabStop: string | null;
   checked: ReadonlySet<DeviceId>;
+  /** Rows may offer a checkbox (`DeviceRow.pickable`). */
+  pickable: boolean;
   /** An update search has run; see `DeviceRow`. */
   searched: boolean;
   onSelect(id: DeviceId): void;
@@ -35,6 +38,7 @@ export const DeviceGroup = memo(function DeviceGroup({
   selectedId,
   tabStop,
   checked,
+  pickable,
   searched,
   onSelect,
   onCheck,
@@ -71,7 +75,7 @@ export const DeviceGroup = memo(function DeviceGroup({
           <span className="group-count num">
             <span className="sr-only">, </span>
             {group.views.length}
-            <span className="sr-only">{group.views.length === 1 ? " device" : " devices"}</span>
+            <span className="sr-only">{tr.devices.groupCount}</span>
           </span>
           <ChevronDown className="group-chevron" />
         </button>
@@ -85,6 +89,7 @@ export const DeviceGroup = memo(function DeviceGroup({
               selected={view.device.id === selectedId}
               tabbable={tabStop === `row:${view.device.id}`}
               checked={checked.has(view.device.id)}
+              pickable={pickable}
               searched={searched}
               onSelect={onSelect}
               onCheck={onCheck}

@@ -28,11 +28,16 @@ function candidate(overrides: Partial<DriverCandidate> = {}): DriverCandidate {
     verdict: "fillsMissing",
     risks: [],
     reasons: [],
+    notApplicable: null,
+    osLabelClass: null,
+    hiddenByDefault: false,
+    dataAsOf: null,
+    checkedAt: null,
     ...overrides,
   };
 }
 
-const ALL_METHODS: InstallMethod[] = ["infPackage", "extractedInf", "vendorInstaller", "windowsUpdateOnly"];
+const ALL_METHODS: InstallMethod[] = ["infPackage", "extractedInf", "vendorInstaller", "windowsUpdateOnly", "localPackage"];
 const ALL_VERDICTS: Verdict[] = [
   "fillsMissing", "betterRank", "newer", "same", "older", "lowerRank", "notApplicable", "needsPackage",
 ];

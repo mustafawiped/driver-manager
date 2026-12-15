@@ -1,12 +1,34 @@
 // Deny by default (ARCHITECTURE.md 14.2): only the commands listed here get
 // `allow-<command>` permissions, and `capabilities/main.json` grants them to the main
-// window. Each phase adds its own commands; Phase 2 has three.
+// window. All 18 commands of CONTRACTS.md section 18, and the 6 assistant commands (D45).
 fn main() {
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
             "get_system_info",
             "scan_devices",
             "get_device_detail",
+            "list_sources",
+            "search_updates",
+            "plan_install",
+            "plan_rollback",
+            "plan_delete_backup",
+            "execute_plan",
+            "cancel_job",
+            "list_history",
+            "list_log",
+            "get_restore_status",
+            "get_settings",
+            "set_settings",
+            "get_language",
+            "get_allowlist",
+            "open_link",
+            "open_logs_folder",
+            "get_assistant_status",
+            "set_assistant_key",
+            "clear_assistant_key",
+            "assistant_send",
+            "assistant_cancel",
+            "assistant_reset",
         ]),
     ))
     .expect("failed to run tauri-build");

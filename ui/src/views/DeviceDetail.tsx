@@ -1,29 +1,39 @@
-import { CircleExclamationPoint, Info } from "lucide-react";
+import { BotMessageSquare, CircleExclamationPoint, ExternalLink, History as HistoryIcon, Info } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
+import type { AllowedHost } from "../bindings/AllowedHost";
 import type { AppError } from "../bindings/AppError";
 import type { DevNodeState } from "../bindings/DevNodeState";
 import type { Device } from "../bindings/Device";
 import type { DeviceDetail as Detail } from "../bindings/DeviceDetail";
 import type { DeviceId } from "../bindings/DeviceId";
 import type { DeviceView } from "../bindings/DeviceView";
+import type { HistoryEntry } from "../bindings/HistoryEntry";
 import type { InstalledDriver } from "../bindings/InstalledDriver";
 import type { SignatureInfo } from "../bindings/SignatureInfo";
+import type { SourceId } from "../bindings/SourceId";
+import type { VendorLink } from "../bindings/VendorLink";
 import { CategoryIcon } from "../components/CategoryIcon";
 import { ConditionMarker } from "../components/ConditionMarker";
 import { CopyButton } from "../components/CopyButton";
 import { HardwareIdDecoder } from "../components/HardwareIdDecoder";
+import { HistoryEntryCard, type HistoryEntryActions } from "../components/HistoryEntryCard";
 import { IdList } from "../components/IdList";
 import { KeyValue, KeyValueList, MonoOrNone, NotReported, TextOrNone } from "../components/KeyValue";
 import { MachineText } from "../components/MachineText";
 import { RankDecoder } from "../components/RankDecoder";
+import { SearchResults, type CandidateActions } from "../components/SearchResults";
 import { Section, Subsection } from "../components/Section";
 import { SignatureLabel } from "../components/SignatureLabel";
 import { StatusBadge } from "../components/StatusBadge";
+import { tr } from "../i18n";
 import { describeProblem, deviceConditions } from "../lib/conditions";
 import { categoryNote, deviceSubtitle, displayName, statusNote } from "../lib/devices";
 import { formatDriverDate, formatHex32, formatTimestampDate, middleTruncate, yesNo } from "../lib/format";
+import { newestFirst } from "../lib/history";
 import type { Remote } from "../lib/remote";
-import { driverOrigin, ekuName } from "../lib/status";
+import { DRIVER_WARNING_META } from "../lib/search";
+import { isAllowedLink, linkHost } from "../lib/sources";
+import { driverOrigin, ekuName, statusLabel } from "../lib/status";
 
 interface DeviceDetailProps {
   /** The snapshot's row, or the fresher one from `get_device_detail` once it arrives. */
@@ -39,6 +49,22 @@ interface DeviceDetailProps {
   onSelectDevice(id: DeviceId): void;
   /** Move focus to the title when shown, after following a link inside the panel. */
   focusOnMount: boolean;
+  names(id: SourceId): string;
+  /** Why "Search deeper" cannot run now; `null` when it can. */
+  deeperBlocked: string | null;
+  /** The running search is a deeper search for this device. */
+  deeperRunning: boolean;
+  onSearchDeeper(): void;
+  /** Hosts `open_link` may open; vendor links elsewhere are shown but not offered. */
+  allowlist: readonly AllowedHost[];
+  onOpenLink(link: VendorLink): void;
+  /** Pick and Check on the candidates; `null` when the PC offers no installs. */
+  candidateActions: CandidateActions | null;
+  /** Roll back and Delete backup on this device's history entries. */
+  historyActions: HistoryEntryActions;
+  onShowHistory(): void;
+  /** Opens the assistant about this device; `null` while the assistant is off. */
+  onAskAssistant: (() => void) | null;
 }
 
 export function DeviceDetail({
@@ -50,6 +76,16 @@ export function DeviceDetail({
   lookup,
   onSelectDevice,
   focusOnMount,
+  names,
+  deeperBlocked,
+  deeperRunning,
+  onSearchDeeper,
+  allowlist,
+  onOpenLink,
+  candidateActions,
+  historyActions,
+  onShowHistory,
+  onAskAssistant,
 }: DeviceDetailProps) {
   const { device } = view;
   const titleId = useId();
@@ -90,9 +126,20 @@ export function DeviceDetail({
             </h1>
             <p className="detail-sub">{subtitle}</p>
             <div className="detail-flags">
-              <StatusBadge status={view.status} />
+              <StatusBadge status={view.status} label={statusLabel(view.status, device.driver?.inbox ?? null)} />
               {note === null ? null : <span className="detail-note">{note}</span>}
             </div>
+            {view.changedSinceInstall === null ? null : (
+              <p className="detail-changed">
+                <HistoryIcon size={14} />
+                <span>
+                  {tr.detail.changedByWindows}{" "}
+                  <button type="button" className="link-button" onClick={onShowHistory}>
+                    {tr.detail.showHistory}
+                  </button>
+                </span>
+              </p>
+            )}
             {conditions.length === 0 ? null : (
               <ul className="detail-conditions">
                 {conditions.map((condition) => (
@@ -101,6 +148,12 @@ export function DeviceDetail({
                   </li>
                 ))}
               </ul>
+            )}
+            {onAskAssistant === null ? null : (
+              <button type="button" className="button detail-ask" onClick={onAskAssistant}>
+                <BotMessageSquare />
+                {tr.assistant.askButton}
+              </button>
             )}
           </div>
         </header>
@@ -114,19 +167,33 @@ export function DeviceDetail({
 
         {detail.state === "error" ? <DetailError error={detail.error} onRetry={retry} onRescan={rescan} /> : null}
 
-        <Section title="Hardware ID">
+        <SearchResults
+          view={view}
+          actions={candidateActions}
+          detail={detail}
+          names={names}
+          deeperBlocked={deeperBlocked}
+          deeperRunning={deeperRunning}
+          onSearchDeeper={onSearchDeeper}
+        />
+
+        <Section title={tr.detail.hardwareId}>
           {primaryId === undefined ? (
-            <p className="empty-note">Windows reported no hardware IDs for this device.</p>
+            <p className="empty-note">{tr.detail.noHardwareIds}</p>
           ) : (
             <>
               <HardwareIdDecoder id={primaryId} />
-              <IdList title="Hardware IDs" noun="hardware ID" ids={device.hardwareIds} matched={matched} />
+              <IdList title={tr.detail.hardwareIds} noun={tr.detail.hardwareIdNoun} ids={device.hardwareIds} matched={matched} />
             </>
           )}
-          <IdList title="Compatible IDs" noun="compatible ID" ids={device.compatibleIds} matched={matched} />
+          <IdList title={tr.detail.compatibleIds} noun={tr.detail.compatibleIdNoun} ids={device.compatibleIds} matched={matched} />
         </Section>
 
-        <DriverSection driver={device.driver} device={device} />
+        <DriverSection driver={device.driver} device={device} warnings={view.driverWarnings} />
+        {view.links.length === 0 ? null : <LinksSection links={view.links} allowlist={allowlist} onOpen={onOpenLink} />}
+        {detail.state === "ready" && detail.value.history.length > 0 ? (
+          <DeviceHistory entries={detail.value.history} names={names} actions={historyActions} onShowHistory={onShowHistory} />
+        ) : null}
         <LocationSection device={device} lookup={lookup} onSelectDevice={onSelectDevice} />
         <StateSection state={device.state} />
       </article>
@@ -145,53 +212,66 @@ function DetailError({ error, onRetry, onRescan }: { error: AppError; onRetry():
         <p>{error.message}</p>
         {error.detail ? <p className="callout-detail mono">{error.detail}</p> : null}
         <button type="button" className="button" onClick={notFound ? onRescan : onRetry}>
-          {notFound ? "Scan again" : "Try again"}
+          {notFound ? tr.detail.scanAgain : tr.common.tryAgain}
         </button>
       </div>
     </div>
   );
 }
 
-function DriverSection({ driver, device }: { driver: InstalledDriver | null; device: Device }) {
+interface DriverSectionProps {
+  driver: InstalledDriver | null;
+  device: Device;
+  warnings: DeviceView["driverWarnings"];
+}
+
+function DriverSection({ driver, device, warnings }: DriverSectionProps) {
   if (driver === null) {
     return (
-      <Section title="Driver">
-        <p className="empty-note">No driver installed.</p>
+      <Section title={tr.detail.driver}>
+        <p className="empty-note">{tr.detail.noDriver}</p>
       </Section>
     );
   }
   return (
-    <Section title="Driver">
+    <Section title={tr.detail.driver}>
+      {/* D29: a plain note, without alarm styling or counts (D40). */}
+      {warnings.map((w) => (
+        <p key={w} className="callout callout-flush">
+          <Info size={16} />
+          {DRIVER_WARNING_META[w].text}
+        </p>
+      ))}
       <KeyValueList>
-        <KeyValue label="Provider">
+        <KeyValue label={tr.detail.provider}>
           <TextOrNone value={driver.provider} />
         </KeyValue>
-        <KeyValue label="Version">
+        <KeyValue label={tr.detail.version}>
           <MonoOrNone value={driver.version} />
         </KeyValue>
-        <KeyValue label="Date">{driver.date === null ? <NotReported /> : formatDriverDate(driver.date)}</KeyValue>
-        <KeyValue label="INF file">
+        <KeyValue label={tr.detail.date}>{driver.date === null ? <NotReported /> : formatDriverDate(driver.date)}</KeyValue>
+        <KeyValue label={tr.detail.infFile}>
           <span className="mono">{driver.infName}</span>
           {/* An in-box signature already says "Ships with Windows" under Signature. */}
-          {driver.inbox && driver.signature?.kind === "inbox" ? null : (
+          {driver.inbox === "deviceSpecific" && driver.signature?.kind === "inbox" ? null : (
             <span className="kv-aside">{driverOrigin(driver.inbox)}</span>
           )}
         </KeyValue>
-        <KeyValue label="INF section">
+        <KeyValue label={tr.detail.infSection}>
           <MonoOrNone value={driver.infSection} />
         </KeyValue>
-        <KeyValue label="Description">
+        <KeyValue label={tr.detail.description}>
           <TextOrNone value={driver.description} />
         </KeyValue>
       </KeyValueList>
 
-      <Subsection title="Signature">
+      <Subsection title={tr.detail.signature}>
         <SignatureDetails signature={driver.signature} />
       </Subsection>
 
-      <Subsection title="Driver rank">
+      <Subsection title={tr.detail.rank}>
         {driver.rank === null ? (
-          <p className="empty-note">Windows did not report a rank for this driver.</p>
+          <p className="empty-note">{tr.detail.noRank}</p>
         ) : (
           <RankDecoder
             rank={driver.rank}
@@ -209,7 +289,7 @@ function SignatureDetails({ signature }: { signature: SignatureInfo | null }) {
   if (signature === null) {
     return (
       <KeyValueList>
-        <KeyValue label="Type">
+        <KeyValue label={tr.detail.signatureType}>
           <SignatureLabel kind={null} />
         </KeyValue>
       </KeyValueList>
@@ -219,24 +299,24 @@ function SignatureDetails({ signature }: { signature: SignatureInfo | null }) {
   return (
     <KeyValueList>
       {/* The subsection is titled "Signature"; its first row says which kind. */}
-      <KeyValue label="Type">
+      <KeyValue label={tr.detail.signatureType}>
         <SignatureLabel kind={signature.kind} />
       </KeyValue>
-      {signature.signer === null ? null : <KeyValue label="Signer">{signature.signer}</KeyValue>}
-      {signature.issuer === null ? null : <KeyValue label="Issuer">{signature.issuer}</KeyValue>}
+      {signature.signer === null ? null : <KeyValue label={tr.detail.signer}>{signature.signer}</KeyValue>}
+      {signature.issuer === null ? null : <KeyValue label={tr.detail.issuer}>{signature.issuer}</KeyValue>}
       {certSha256 === null ? null : (
-        <KeyValue label="Certificate SHA-256">
+        <KeyValue label={tr.detail.certSha256}>
           <span className="mono kv-grow" title={certSha256}>
             {middleTruncate(certSha256)}
           </span>
-          <CopyButton value={certSha256} label="the certificate SHA-256" />
+          <CopyButton value={certSha256} label={tr.detail.certSha256Copy} />
         </KeyValue>
       )}
       {signature.signedAt === null ? null : (
-        <KeyValue label="Timestamp">{formatTimestampDate(signature.signedAt)}</KeyValue>
+        <KeyValue label={tr.detail.timestamp}>{formatTimestampDate(signature.signedAt)}</KeyValue>
       )}
       {signature.ekus.length === 0 ? null : (
-        <KeyValue label="Enhanced key usage">
+        <KeyValue label={tr.detail.eku}>
           <ul className="kv-list">
             {signature.ekus.map((oid) => {
               const name = ekuName(oid);
@@ -254,6 +334,67 @@ function SignatureDetails({ signature }: { signature: SignatureInfo | null }) {
   );
 }
 
+interface LinksSectionProps {
+  links: readonly VendorLink[];
+  allowlist: readonly AllowedHost[];
+  onOpen(link: VendorLink): void;
+}
+
+/** Official vendor pages, opened in the browser through `open_link` (9.6, 9.9). */
+function LinksSection({ links, allowlist, onOpen }: LinksSectionProps) {
+  return (
+    <Section title={tr.detail.vendorPages}>
+      <ul className="link-list">
+        {links.map((link) => {
+          const allowed = isAllowedLink(link, allowlist);
+          return (
+            <li key={link.id}>
+              {allowed ? (
+                <button type="button" className="link-button link-out" onClick={() => onOpen(link)}>
+                  {link.label}
+                  <ExternalLink size={14} />
+                </button>
+              ) : (
+                <span>{link.label}</span>
+              )}
+              <span className="kv-aside mono">{linkHost(link)}</span>
+              {allowed ? null : <span className="kv-aside">{tr.detail.notAllowed}</span>}
+              <span className="kv-aside">
+                {link.kind === "companionSoftware" ? tr.detail.companionSoftware : tr.detail.driverPage}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </Section>
+  );
+}
+
+interface DeviceHistoryProps {
+  entries: readonly HistoryEntry[];
+  names(id: SourceId): string;
+  actions: HistoryEntryActions;
+  onShowHistory(): void;
+}
+
+/** What this app changed on the device, newest first, with rollback (ARCHITECTURE.md 12.3). */
+function DeviceHistory({ entries, names, actions, onShowHistory }: DeviceHistoryProps) {
+  const sorted = newestFirst(entries);
+  return (
+    <Section title={tr.detail.changesByApp}>
+      <ol className="hist-list">
+        {sorted.map((entry) => (
+          <HistoryEntryCard key={entry.id} entry={entry} all={entries} names={names} hideDevice {...actions} />
+        ))}
+      </ol>
+      <button type="button" className="button section-action" onClick={onShowHistory}>
+        <HistoryIcon />
+        {tr.detail.showAllHistory}
+      </button>
+    </Section>
+  );
+}
+
 interface LocationSectionProps {
   device: Device;
   lookup(id: DeviceId): DeviceView | undefined;
@@ -263,14 +404,14 @@ interface LocationSectionProps {
 function LocationSection({ device, lookup, onSelectDevice }: LocationSectionProps) {
   const parent = device.parent === null ? undefined : lookup(device.parent);
   return (
-    <Section title="Location">
+    <Section title={tr.detail.location}>
       <KeyValueList>
-        <KeyValue label="Location">
+        <KeyValue label={tr.detail.location}>
           <TextOrNone value={device.location} />
         </KeyValue>
-        <KeyValue label="Parent">
+        <KeyValue label={tr.detail.parent}>
           {device.parent === null ? (
-            <span className="kv-none">None</span>
+            <span className="kv-none">{tr.detail.none}</span>
           ) : parent === undefined ? (
             <span className="mono">
               <MachineText text={device.parent} />
@@ -288,13 +429,13 @@ function LocationSection({ device, lookup, onSelectDevice }: LocationSectionProp
             </span>
           )}
         </KeyValue>
-        <KeyValue label="Device instance ID">
+        <KeyValue label={tr.detail.instanceId}>
           <span className="mono kv-grow">
             <MachineText text={device.id} />
           </span>
-          <CopyButton value={device.id} label="the device instance ID" />
+          <CopyButton value={device.id} label={tr.detail.instanceIdCopy} />
         </KeyValue>
-        <KeyValue label="Class GUID">
+        <KeyValue label={tr.detail.classGuid}>
           <MonoOrNone value={device.classGuid} />
         </KeyValue>
       </KeyValueList>
@@ -304,15 +445,15 @@ function LocationSection({ device, lookup, onSelectDevice }: LocationSectionProp
 
 function StateSection({ state }: { state: DevNodeState }) {
   return (
-    <Section title="State">
+    <Section title={tr.detail.state}>
       <KeyValueList>
-        <KeyValue label="Connected">{yesNo(state.present)}</KeyValue>
-        <KeyValue label="Started">{yesNo(state.started)}</KeyValue>
-        <KeyValue label="Disabled">{yesNo(state.disabled)}</KeyValue>
-        <KeyValue label="Hidden by Device Manager">{yesNo(state.hidden)}</KeyValue>
-        <KeyValue label="Problem">{state.problem === null ? "None" : describeProblem(state.problem)}</KeyValue>
+        <KeyValue label={tr.detail.connected}>{yesNo(state.present)}</KeyValue>
+        <KeyValue label={tr.detail.started}>{yesNo(state.started)}</KeyValue>
+        <KeyValue label={tr.detail.disabled}>{yesNo(state.disabled)}</KeyValue>
+        <KeyValue label={tr.detail.hiddenByDeviceManager}>{yesNo(state.hidden)}</KeyValue>
+        <KeyValue label={tr.detail.problem}>{state.problem === null ? tr.detail.none : describeProblem(state.problem)}</KeyValue>
         {state.problemStatus === null ? null : (
-          <KeyValue label="Problem status">
+          <KeyValue label={tr.detail.problemStatus}>
             <span className="mono">{formatHex32(state.problemStatus)}</span>
           </KeyValue>
         )}

@@ -4,6 +4,7 @@
 import type { DriverRank } from "../bindings/DriverRank";
 import type { MatchType } from "../bindings/MatchType";
 import type { SignatureKind } from "../bindings/SignatureKind";
+import { tr } from "../i18n";
 import { formatHex32 } from "./format";
 import { isMicrosoftSigned } from "./status";
 
@@ -80,43 +81,23 @@ export function isSigned(rank: DriverRank): boolean {
 }
 
 /** Which of the device's IDs matched which kind of INF ID, short enough for the 4-bit cell. */
-const MATCH_TYPE_TEXT: Record<MatchType, string> = {
-  hardwareToHardware: "Hardware to hardware",
-  hardwareToCompatible: "Hardware to compatible",
-  compatibleToHardware: "Compatible to hardware",
-  compatibleToCompatible: "Compatible to compatible",
-  undefined: "Not defined",
-};
+const MATCH_TYPE_TEXT: Readonly<Record<MatchType, string>> = tr.decoders.matchTypes;
 
-/** "1st", "2nd", "3rd", "4th", "11th", "21st", ... */
+/** "1.", "2.", "11.": the Turkish ordinal, the number and a full stop. */
 export function ordinal(n: number): string {
-  const tens = n % 100;
-  if (tens >= 11 && tens <= 13) return `${n}th`;
-  switch (n % 10) {
-    case 1:
-      return `${n}st`;
-    case 2:
-      return `${n}nd`;
-    case 3:
-      return `${n}rd`;
-    default:
-      return `${n}th`;
-  }
+  return tr.decoders.ordinal(n);
 }
 
 /**
  * Where the matched ID sits in the device's own list, counted from 1 like the ID lists
- * the detail panel shows: "2nd of 4 hardware IDs".
+ * the detail panel shows: "4 donanım kimliğinden 2.".
  */
 function positionMeaning(type: MatchType, list: "hardware" | "compatible" | null, index: number, total: number): string {
-  if (list === null) return "No ID list for this match type";
-  const noun = `${list} ID`;
-  const place =
-    index < total
-      ? `${ordinal(index + 1)} of ${total} ${total === 1 ? noun : `${noun}s`}`
-      : `${ordinal(index + 1)} ${noun}; the device lists ${total === 0 ? "none" : `only ${total}`}`;
+  if (list === null) return tr.decoders.noIdList;
+  const n = ordinal(index + 1);
+  const place = index < total ? tr.decoders.positionOf(list, n, total) : tr.decoders.positionPast(list, n, total);
   // For compatible-to-compatible matches only the low byte of HHH is the device's index.
-  return type === "compatibleToCompatible" ? `Low byte: ${place}` : place;
+  return type === "compatibleToCompatible" ? tr.decoders.lowByte(place) : place;
 }
 
 export type RankFieldKey = "signature" | "feature" | "matchType" | "idPosition";
@@ -149,17 +130,15 @@ const hexField = (value: number, digits: number) => value.toString(16).toUpperCa
 export function explainRank(rank: DriverRank): string {
   switch (matchType(rank)) {
     case "hardwareToHardware":
-      return deviceIdIndex(rank) === 0
-        ? "Windows matched this driver to the device's most specific hardware ID: the best kind of match."
-        : "Windows matched this driver to one of the device's hardware IDs, though not the most specific one.";
+      return deviceIdIndex(rank) === 0 ? tr.decoders.explain.hardwareBest : tr.decoders.explain.hardware;
     case "hardwareToCompatible":
-      return "Windows matched one of the device's hardware IDs to a compatible ID in the INF: a looser match than hardware ID to hardware ID.";
+      return tr.decoders.explain.hardwareToCompatible;
     case "compatibleToHardware":
-      return "Windows matched one of the device's compatible IDs to a hardware ID in the INF: a generic match that ranks below hardware ID matches with the same signature and feature scores.";
+      return tr.decoders.explain.compatibleToHardware;
     case "compatibleToCompatible":
-      return "Windows matched one of the device's compatible IDs to a compatible ID in the INF: the most generic kind of match.";
+      return tr.decoders.explain.compatibleToCompatible;
     case "undefined":
-      return "The match type has a value the documentation does not define, so Windows' reason for this match is unknown.";
+      return tr.decoders.explain.undefined;
   }
 }
 
@@ -170,9 +149,9 @@ export function explainRank(rank: DriverRank): string {
  * and leaves the verdict to the signature's own label.
  */
 function signatureMeaning(signed: boolean, signatureKind: SignatureKind | null): Pick<RankField, "meaning" | "tone"> {
-  if (!signed) return { meaning: "Unsigned or unknown signature", tone: "problem" };
-  if (isMicrosoftSigned(signatureKind)) return { meaning: "Trusted signer", tone: "ok" };
-  return { meaning: "Trusted signer; Windows ranks all trusted signatures alike", tone: "neutral" };
+  if (!signed) return { meaning: tr.decoders.unsigned, tone: "problem" };
+  if (isMicrosoftSigned(signatureKind)) return { meaning: tr.decoders.trustedSigner, tone: "ok" };
+  return { meaning: tr.decoders.trustedSignerAlike, tone: "neutral" };
 }
 
 /** Splits a rank into the four register fields the detail panel draws. */
@@ -197,23 +176,23 @@ export function decodeRank(
     fields: [
       {
         key: "signature",
-        label: "Signature score",
+        label: tr.decoders.signatureScore,
         bits: [31, 24],
         value: hexField(signatureScore(rank), 2),
         ...signatureMeaning(signed, signatureKind),
       },
       {
         key: "feature",
-        label: "Feature score",
+        label: tr.decoders.featureScore,
         bits: [23, 16],
         value: hexField(feature, 2),
         // The value above is hex; the meaning does not repeat it in another base.
-        meaning: feature === 0xff ? "Not set by the INF" : "Set by the INF; lower is preferred",
+        meaning: feature === 0xff ? tr.decoders.featureNotSet : tr.decoders.featureSet,
         tone: "neutral",
       },
       {
         key: "matchType",
-        label: "Match type",
+        label: tr.decoders.matchType,
         bits: [15, 12],
         value: hexField((rank >>> 12) & 0xf, 1),
         meaning: MATCH_TYPE_TEXT[type],
@@ -221,7 +200,7 @@ export function decodeRank(
       },
       {
         key: "idPosition",
-        label: "ID position",
+        label: tr.decoders.idPosition,
         bits: [11, 0],
         value: hexField(idScore(rank), 3),
         meaning: positionMeaning(type, list, index, total),

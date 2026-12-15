@@ -1,0 +1,32 @@
+﻿<?xml version="1.0" encoding="utf-8"?><packages count="5">
+  <package>
+    <location>https://download.lenovo.com/pccbbs/mobiles/n3xtc02w_2_.xml</location>
+    <category>Display and Video Graphics</category>
+    <oslangs></oslangs>
+    <checksum type="sha256">78f52dcdbce5476c366d6a0447fdce19a4fcb3acd3329db56e94fcfa30f3cbdd</checksum>
+  </package>
+  <package>
+    <location>https://download.lenovo.com/pccbbs/mobiles/nzaoi04w_2_.xml</location>
+    <category>Display and Video Graphics</category>
+    <oslangs></oslangs>
+    <checksum type="sha256">32eb9274f54432a765343dfa4aaa92b2792e67a88bce7b4d2db297c1e2d5a0c4</checksum>
+  </package>
+  <package>
+    <location>https://download.lenovo.com/pccbbs/mobiles/nzaa110w_2_.xml</location>
+    <category>Audio</category>
+    <oslangs></oslangs>
+    <checksum type="sha256">def6b6a1c3cb5fb2ef8f475f9c4e035fdfe911a3ab391e5362ebcf26f708800e</checksum>
+  </package>
+  <package>
+    <location>https://download.lenovo.com/pccbbs/mobiles/n3xuj35w_2_.xml</location>
+    <category>BIOS UEFI</category>
+    <oslangs></oslangs>
+    <checksum type="sha256">1d03ccaa0b8f4721cfdfd0077f8ed42f5ab47afad5d0247d2b595ac666fbb35d</checksum>
+  </package>
+  <package>
+    <location>https://download.lenovo.com/pccbbs/mobiles/nzawl15w_2_.xml</location>
+    <category>Networking Wireless LAN</category>
+    <oslangs></oslangs>
+    <checksum type="sha256">a87875367b4eeddc7d80a05d0dd4f773de036b5d59e0b0d67e42448a1a9e2e40</checksum>
+  </package>
+</packages>

@@ -1,0 +1,248 @@
+﻿<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<ImagePal>
+  <Version>3</Version>
+  <HPReference>Yes</HPReference>
+  <FromCapture>0</FromCapture>
+  <DateCreated>20251002</DateCreated>
+  <DateLastModified>20261205</DateLastModified>
+  <SystemInfo>
+    <System>
+      <ComputerName>
+      </ComputerName>
+      <ProductName>HP Dragonfly Folio 13.5 inch G3 2-in-1 Notebook PC</ProductName>
+      <SystemID>8A05</SystemID>
+    </System>
+  </SystemInfo>
+  <Devices>
+    <Device>
+      <ClassGuid>E2F84CE7-8EFA-411C-AA69-97454CA4CB57</ClassGuid>
+      <ClassName>Extension</ClassName>
+      <ClassDesc>Network adapters</ClassDesc>
+      <FriendlyName>Intel(R) Wi-Fi 6 AX201 160MHz</FriendlyName>
+      <DeviceId>PCI\VEN_8086&amp;DEV_02F0</DeviceId>
+      <HardwareId />
+      <Manufacturer>Intel Corporation</Manufacturer>
+      <DriverProvider>Intel</DriverProvider>
+      <DriverDate>06/08/2026</DriverDate>
+      <DriverVersion>24.60.0.3</DriverVersion>
+      <Solutions>
+        <UpdateInfo IdRef="sp173903" />
+      </Solutions>
+    </Device>
+    <Device>
+      <ClassGuid>4D36E972-E325-11CE-BFC1-08002BE10318</ClassGuid>
+      <ClassName>Net</ClassName>
+      <ClassDesc>Network adapters</ClassDesc>
+      <FriendlyName>Intel(R) Wi-Fi 6 AX201 160MHz</FriendlyName>
+      <DeviceId>PCI\VEN_8086&amp;DEV_02F0&amp;SUBSYS_00308086</DeviceId>
+      <HardwareId />
+      <Manufacturer>Intel Corporation</Manufacturer>
+      <DriverProvider>Intel</DriverProvider>
+      <DriverDate>06/11/2026</DriverDate>
+      <DriverVersion>24.60.0.3</DriverVersion>
+      <Solutions>
+        <UpdateInfo IdRef="sp173903" />
+      </Solutions>
+    </Device>
+    <Device>
+      <ClassGuid>4D36E972-E325-11CE-BFC1-08002BE10318</ClassGuid>
+      <ClassName>Net</ClassName>
+      <ClassDesc>Network adapters</ClassDesc>
+      <FriendlyName>Intel(R) Wi-Fi 6 AX201 160MHz</FriendlyName>
+      <DeviceId>PCI\VEN_8086&amp;DEV_02F0&amp;SUBSYS_00348086</DeviceId>
+      <HardwareId />
+      <Manufacturer>Intel Corporation</Manufacturer>
+      <DriverProvider>Intel</DriverProvider>
+      <DriverDate>06/11/2026</DriverDate>
+      <DriverVersion>24.60.0.3</DriverVersion>
+      <Solutions>
+        <UpdateInfo IdRef="sp173903" />
+      </Solutions>
+    </Device>
+    <Device>
+      <ClassGuid>4D36E972-E325-11CE-BFC1-08002BE10318</ClassGuid>
+      <ClassName>Net</ClassName>
+      <ClassDesc>Network adapters</ClassDesc>
+      <FriendlyName>Intel(R) Wi-Fi 6 AX201 160MHz</FriendlyName>
+      <DeviceId>PCI\VEN_8086&amp;DEV_02F0&amp;SUBSYS_00388086</DeviceId>
+      <HardwareId />
+      <Manufacturer>Intel Corporation</Manufacturer>
+      <DriverProvider>Intel</DriverProvider>
+      <DriverDate>06/11/2026</DriverDate>
+      <DriverVersion>24.60.0.3</DriverVersion>
+      <Solutions>
+        <UpdateInfo IdRef="sp173903" />
+      </Solutions>
+    </Device>
+    <Device>
+      <ClassGuid>4D36E96C-E325-11CE-BFC1-08002BE10318</ClassGuid>
+      <ClassName>MEDIA</ClassName>
+      <ClassDesc>Sound, video and game controllers</ClassDesc>
+      <FriendlyName>AMD Bluetooth Audio Device</FriendlyName>
+      <DeviceId>ACP\DEVTYPE_0004&amp;DEVREV_0000&amp;VEN_1022&amp;DEV_15E2</DeviceId>
+      <HardwareId />
+      <Manufacturer>Advanced Micro Devices</Manufacturer>
+      <DriverProvider>AMD</DriverProvider>
+      <DriverDate>03/07/2024</DriverDate>
+      <DriverVersion>6.0.0.47</DriverVersion>
+      <Solutions>
+        <UpdateInfo IdRef="sp174853" />
+      </Solutions>
+    </Device>
+    <Device>
+      <ClassGuid>4D36E96C-E325-11CE-BFC1-08002BE10318</ClassGuid>
+      <ClassName>MEDIA</ClassName>
+      <ClassDesc>Sound, video and game controllers</ClassDesc>
+      <FriendlyName>Realtek(R) Audio</FriendlyName>
+      <DeviceId>HDAUDIO\FUNC_01&amp;VEN_10EC&amp;DEV_0215&amp;SUBSYS_103C8585</DeviceId>
+      <HardwareId />
+      <Manufacturer>Realtek Semiconductor Corp.</Manufacturer>
+      <DriverProvider>Realtek Semiconductor Corp.</DriverProvider>
+      <DriverDate>07/14/2026</DriverDate>
+      <DriverVersion>6.0.10016.1</DriverVersion>
+      <Solutions>
+        <UpdateInfo IdRef="sp174853" />
+      </Solutions>
+    </Device>
+    <Device>
+      <ClassGuid>4D36E96C-E325-11CE-BFC1-08002BE10318</ClassGuid>
+      <ClassName>MEDIA</ClassName>
+      <ClassDesc>Sound, video and game controllers</ClassDesc>
+      <FriendlyName>Realtek(R) Audio</FriendlyName>
+      <DeviceId>HDAUDIO\FUNC_01&amp;VEN_10EC&amp;DEV_0215&amp;SUBSYS_103C8586</DeviceId>
+      <HardwareId />
+      <Manufacturer>Realtek Semiconductor Corp.</Manufacturer>
+      <DriverProvider>Realtek Semiconductor Corp.</DriverProvider>
+      <DriverDate>07/14/2026</DriverDate>
+      <DriverVersion>6.0.10016.1</DriverVersion>
+      <Solutions>
+        <UpdateInfo IdRef="sp174853" />
+      </Solutions>
+    </Device>
+    <Device>
+      <ClassGuid>e2f84ce7-8efa-411c-aa69-97454ca4cb57</ClassGuid>
+      <ClassName>Extension</ClassName>
+      <ClassDesc>Sound, video and game controllers</ClassDesc>
+      <FriendlyName>Realtek(R) Audio</FriendlyName>
+      <DeviceId>HDAUDIO\FUNC_01&amp;VEN_10EC&amp;DEV_0215&amp;SUBSYS_103C8587</DeviceId>
+      <HardwareId />
+      <Manufacturer>Realtek Semiconductor Corp.</Manufacturer>
+      <DriverProvider>Sonitude, Corp.</DriverProvider>
+      <DriverDate>12/15/2025</DriverDate>
+      <DriverVersion>21.39.45.3121</DriverVersion>
+      <Solutions>
+        <UpdateInfo IdRef="sp174853" />
+      </Solutions>
+    </Device>
+  </Devices>
+  <Solutions>
+    <UpdateInfo ColId="COL107687" ItemId="ob-284225-1">
+      <Id>sp136712</Id>
+      <Name>HP Smart Health</Name>
+      <Category>Software - Solutions</Category>
+      <Version>2.3.201.0</Version>
+      <Vendor>HP</Vendor>
+      <ReleaseType>Routine</ReleaseType>
+      <SSMCompliant>true</SSMCompliant>
+      <DPBCompliant>false</DPBCompliant>
+      <SilentInstall>"hptpsmarthealth.exe" -a waitforoobe</SilentInstall>
+      <Url>ftp.hp.com/pub/softpaq/sp136501-137000/sp136712.exe</Url>
+      <ReleaseNotesUrl>ftp.hp.com/pub/softpaq/sp136501-137000/sp136712.html</ReleaseNotesUrl>
+      <CvaUrl>ftp.hp.com/pub/softpaq/sp136501-137000/sp136712.cva</CvaUrl>
+      <MD5>6e68a7410c3263c43837704eb453b5c2</MD5>
+      <SHA256>1E7463552CCED345EE3AA8C784B8B506F0C0F95EEBDDC425CC00FD9187B78363</SHA256>
+      <Size>2078144</Size>
+      <DateReleased>2021-12-17</DateReleased>
+      <SupportedLanguages>0001,0804,0404,0405,0406,0013,0009,0025,040B,000C,0007,0408,040D,040E,0021,0010,0011,0412,0026,0027,0014,0415,0416,0816,0419,000A,041D,041E,041F,041A,041B,0424,0C04,0402,0018,081A,None</SupportedLanguages>
+      <SupportedOS>W11, W11_21H2, W11_22H2, W11_23H2, W11_24H2, WT64_1809, WT64_1903, WT64_1909, WT64_2004, WT64_2009, WT64_21H1, WT64_21H2, WT64_22H2, WTIOT64_1809, WTIOT64_21H2</SupportedOS>
+      <Description>The HP Smart Health app is a program that downloads, installs, and enables the persistency of the TechPulse app on a device. Smart Health is the portion of the Smart Support experience that enables TechPulse on a device.</Description>
+    </UpdateInfo>
+    <UpdateInfo Supersedes="sp171583" ColId="COL133348" ItemId="ob-367718-1">
+      <Id>sp173903</Id>
+      <Name>Intel WLAN Driver</Name>
+      <Category>Driver - Network</Category>
+      <Version>24.60.0.3</Version>
+      <Vendor>Intel</Vendor>
+      <ReleaseType>Routine</ReleaseType>
+      <SSMCompliant>true</SSMCompliant>
+      <DPBCompliant>true</DPBCompliant>
+      <SilentInstall>HPUP.exe</SilentInstall>
+      <Url>ftp.hp.com/pub/softpaq/sp173501-174000/sp173903.exe</Url>
+      <ReleaseNotesUrl>ftp.hp.com/pub/softpaq/sp173501-174000/sp173903.html</ReleaseNotesUrl>
+      <CvaUrl>ftp.hp.com/pub/softpaq/sp173501-174000/sp173903.cva</CvaUrl>
+      <MD5>DF86A354431B2AD8FB3D01A4DBE15DD0</MD5>
+      <SHA256>9E1E1ECE63EF1668A10CF3F01331B54902890D34C5D1ACEE37B9E64ABDD97DE8</SHA256>
+      <Size>16665552</Size>
+      <DateReleased>2026-07-17</DateReleased>
+      <SupportedLanguages>0001,0804,0404,0405,0406,0013,0009,0025,040B,000C,0007,0408,040D,040E,0021,0010,0011,0412,0026,0027,0014,0415,0416,0816,0419,000A,041D,041E,041F,041A,041B,0424,0C04,0402,0018,081A,None</SupportedLanguages>
+      <SupportedOS>W11, W11_23H2, W11_24H2, W11_25H2, W11IOT_24H2, WT64_21H2, WTIOT64_1809, WTIOT64_21H2</SupportedOS>
+      <Description>Intel Wireless LAN drivers are required to enable the integrated Intel Wireless LAN adapter in supported computer models that are running a supported Windows operating system.</Description>
+    </UpdateInfo>
+    <UpdateInfo Supersedes="sp174139" ColId="COL115843" ItemId="ob-370601-1">
+      <Id>sp174853</Id>
+      <Name>Realtek High-Definition (HD) Audio Driver</Name>
+      <Category>Driver - Audio</Category>
+      <Version>6.0.10016.1</Version>
+      <Vendor>REALTEK</Vendor>
+      <ReleaseType>Routine</ReleaseType>
+      <SSMCompliant>true</SSMCompliant>
+      <DPBCompliant>true</DPBCompliant>
+      <SilentInstall>HPUP.exe</SilentInstall>
+      <Url>ftp.hp.com/pub/softpaq/sp174501-175000/sp174853.exe</Url>
+      <ReleaseNotesUrl>ftp.hp.com/pub/softpaq/sp174501-175000/sp174853.html</ReleaseNotesUrl>
+      <CvaUrl>ftp.hp.com/pub/softpaq/sp174501-175000/sp174853.cva</CvaUrl>
+      <MD5>207F0E8C7A7CE2DC3ED7459668FAF99E</MD5>
+      <SHA256>A721F4F85019E88DF3193B45EDBA91EC92B637139B4C499DD94F972DC1F216B2</SHA256>
+      <Size>369330624</Size>
+      <DateReleased>2026-10-14</DateReleased>
+      <SupportedLanguages>0001,0804,0404,0405,0406,0013,0009,0025,040B,000C,0007,0408,040D,040E,0021,0010,0011,0412,0026,0027,0014,0415,0416,0816,0419,000A,041D,041E,041F,041A,041B,0424,0C04,0402,0018,081A,None</SupportedLanguages>
+      <SupportedOS>W11, W11_22H2, W11_23H2, W11_24H2, W11_25H2, W11IOT_24H2, WTIOT64_21H2</SupportedOS>
+      <Description>This package provides the Realtek High-Definition (HD) Audio Driver. Audio drivers allow the operating system to communicate with audio devices, such as speakers, microphones, and headphones.</Description>
+      <ContentTypes>Uwp</ContentTypes>
+    </UpdateInfo>
+    <UpdateInfo Supersedes="sp173100" ColId="COL113746" ItemId="ob-367599-1">
+      <Id>sp174097</Id>
+      <Name>HP BIOS and System Firmware (U93)</Name>
+      <Category>BIOS - System Firmware</Category>
+      <Version>01.19.00</Version>
+      <Vendor>HP</Vendor>
+      <ReleaseType>Critical</ReleaseType>
+      <SSMCompliant>true</SSMCompliant>
+      <DPBCompliant>false</DPBCompliant>
+      <SilentInstall>HpFirmwareUpdRec.exe  -r -b -s</SilentInstall>
+      <Url>ftp.hp.com/pub/softpaq/sp174001-174500/sp174097.exe</Url>
+      <ReleaseNotesUrl>ftp.hp.com/pub/softpaq/sp174001-174500/sp174097.html</ReleaseNotesUrl>
+      <CvaUrl>ftp.hp.com/pub/softpaq/sp174001-174500/sp174097.cva</CvaUrl>
+      <MD5>36A7ABFF22CDE8789CD1991DF8BDCCB9</MD5>
+      <SHA256>47F1AB3BB5FA4E8CB626D89575296386AF9CE3F281BDC294E8228FFF22B93F53</SHA256>
+      <Size>23844360</Size>
+      <DateReleased>2026-08-06</DateReleased>
+      <SupportedLanguages>0001,0804,0404,0405,0406,0013,0009,0025,040B,000C,0007,0408,040D,040E,0021,0010,0011,0412,0026,0027,0014,0415,0416,0816,0419,000A,041D,041E,041F,041A,041B,0424,0C04,0402,0018,081A,None</SupportedLanguages>
+      <SupportedOS>W11, WT64</SupportedOS>
+      <Description>This package is used to update the supported firmware on HP Business Notebook systems with a U93 family BIOS.</Description>
+    </UpdateInfo>
+  </Solutions>
+  <Solutions-Superseded>
+    <UpdateInfo ColId="COL93946" ItemId="ob-313158-1">
+      <Id>sp147684</Id>
+      <Name>HP Sure Recover Agent</Name>
+      <Category>Software - Security</Category>
+      <Version>hp.surerecover.2.11</Version>
+      <Vendor>HP Inc.</Vendor>
+      <ReleaseType>Routine</ReleaseType>
+      <SSMCompliant>false</SSMCompliant>
+      <DPBCompliant>false</DPBCompliant>
+      <SilentInstall>install.cmd</SilentInstall>
+      <Url>ftp.hp.com/pub/softpaq/sp147501-148000/sp147684.exe</Url>
+      <ReleaseNotesUrl>ftp.hp.com/pub/softpaq/sp147501-148000/sp147684.html</ReleaseNotesUrl>
+      <CvaUrl>ftp.hp.com/pub/softpaq/sp147501-148000/sp147684.cva</CvaUrl>
+      <MD5>8a757f5ce2d50c1db6b006eb9b8dfbfe</MD5>
+      <SHA256>C622CD1688C3A7307CDE842C0E631653DC10AAA4F6E1776EF8A08D99AFCCEA1D</SHA256>
+      <Size>684128856</Size>
+      <DateReleased>2023-06-02</DateReleased>
+      <SupportedLanguages>0001,0804,0404,0405,0406,0013,0009,0025,040B,000C,0007,0408,040D,040E,0021,0010,0011,0412,0026,0027,0014,0415,0416,0816,0419,000A,041D,041E,041F,041A,041B,0424,0C04,0402,0018,081A,None</SupportedLanguages>
+      <SupportedOS>W11, WT64</SupportedOS>
+      <Description>This package provides the HP Sure Recover agent package for customers to deploy the recovery agent on private servers.</Description>
+    </UpdateInfo>
+  </Solutions-Superseded>
+</ImagePal>

@@ -1,12 +1,13 @@
 import { Check, Copy } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { tr } from "../i18n";
 import { cx } from "../lib/cx";
 
 type CopyState = "idle" | "copied" | "failed";
 
 interface CopyButtonProps {
   value: string;
-  /** What is copied, for the button's name: "Copy the device instance ID". */
+  /** What is copied, a noun phrase for the button's name: "Kopyala: cihaz örnek kimliği". */
   label: string;
 }
 
@@ -35,13 +36,13 @@ export function CopyButton({ value, label }: CopyButtonProps) {
       <button
         type="button"
         className={cx("icon-button copy", state === "copied" && "is-copied")}
-        title={state === "failed" ? "Could not copy" : `Copy ${label}`}
+        title={state === "failed" ? tr.devices.copyFailed : tr.devices.copy(label)}
         onClick={copy}
       >
         {state === "copied" ? <Check size={16} /> : <Copy size={16} />}
       </button>
       <span className="sr-only" role="status">
-        {state === "copied" ? "Copied" : state === "failed" ? "Could not copy" : ""}
+        {state === "copied" ? tr.devices.copied : state === "failed" ? tr.devices.copyFailed : ""}
       </span>
     </>
   );

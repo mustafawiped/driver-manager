@@ -1,4 +1,4 @@
-import { CircleExclamationPoint, HardDrive, SearchX } from "lucide-react";
+import { CircleExclamationPoint, Download, HardDrive, SearchX } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -23,6 +23,7 @@ import { SkeletonList } from "../components/SkeletonList";
 import { StateMessage } from "../components/StateMessage";
 import { StatusDescriptions } from "../components/StatusBadge";
 import { Switch } from "../components/Switch";
+import { tr } from "../i18n";
 import { cx } from "../lib/cx";
 import { filterGroups, groupDevices, inventorySummary, matchesFilter, searchHasRun } from "../lib/devices";
 import { isNavigationKey, moveFocus, navigationItems, type NavigationItem } from "../lib/navigation";
@@ -45,6 +46,8 @@ interface DevicesProps {
   /** The scan, with only the devices the list shows (`listedViews`). */
   scan: Remote<InventorySnapshot>;
   scanning: boolean;
+  /** An update search runs: the summary waits for its end (`inventorySummary`). */
+  searching: boolean;
   includeNotPresent: boolean;
   onIncludeNotPresentChange(value: boolean): void;
   showHidden: boolean;
@@ -54,6 +57,15 @@ interface DevicesProps {
   selectedId: DeviceId | null;
   onSelect(id: DeviceId | null): void;
   onRescan(): void;
+  /** Devices picked for "Install selected" (`lib/selection`). */
+  picked: ReadonlySet<DeviceId>;
+  onPick(id: DeviceId, checked: boolean): void;
+  onClearPicked(): void;
+  onInstallSelected(): void;
+  /** The PC is managed or read-only: the list offers no installs at all. */
+  installHidden: boolean;
+  /** Why "Install selected" cannot run now (a search or a job runs); `null` when it can. */
+  installBlocked: string | null;
 }
 
 const NO_VIEWS: readonly DeviceView[] = [];
@@ -80,6 +92,7 @@ export function Devices({
   ref,
   scan,
   scanning,
+  searching,
   includeNotPresent,
   onIncludeNotPresentChange,
   showHidden,
@@ -88,6 +101,12 @@ export function Devices({
   selectedId,
   onSelect,
   onRescan,
+  picked,
+  onPick,
+  onClearPicked,
+  onInstallSelected,
+  installHidden,
+  installBlocked,
 }: DevicesProps) {
   const views = scan.state === "ready" ? scan.value.devices : NO_VIEWS;
   const [query, setQuery] = useState("");
@@ -97,7 +116,6 @@ export function Devices({
     query: "",
     keys: NO_KEYS,
   });
-  const [checked, setChecked] = useState<ReadonlySet<DeviceId>>(new Set<DeviceId>());
   const [focusKey, setFocusKey] = useState<string | null>(null);
   // A reveal asked for, and the device list it was asked against.
   const [revealRequest, setRevealRequest] = useState<{ id: DeviceId; views: readonly DeviceView[] } | null>(null);
@@ -118,8 +136,12 @@ export function Devices({
   const groups = useMemo(() => groupDevices(views), [views]);
   const shown = useMemo(() => filterGroups(groups, query), [groups, query]);
   const searched = useMemo(() => searchHasRun(views), [views]);
-  // Phase 3: the checkbox column exists only when some row can be selected for installation.
-  const selectable = useMemo(() => views.some((v) => v.bestCandidateInstallable), [views]);
+  // The checkbox column exists only when some row can be selected for installation.
+  const selectable = useMemo(
+    () => !installHidden && (picked.size > 0 || views.some((v) => v.bestCandidateInstallable)),
+    [views, picked, installHidden],
+  );
+  const selectedCount = installHidden ? 0 : picked.size;
   const groupOf = useMemo(() => {
     const map = new Map<DeviceId, string>();
     for (const group of groups) for (const view of group.views) map.set(view.device.id, group.key);
@@ -164,9 +186,6 @@ export function Devices({
     [filtering, query],
   );
 
-  const check = useCallback((id: DeviceId, value: boolean) => {
-    setChecked((prev) => (value ? new Set(prev).add(id) : without(prev, id)));
-  }, []);
 
   const select = useCallback((id: DeviceId) => onSelect(id), [onSelect]);
   const applyFilter = useCallback((value: string) => setQuery(value), []);
@@ -354,7 +373,7 @@ export function Devices({
         onRescan();
       }}
     >
-      Scan again
+      {tr.devices.scanAgain}
     </button>
   );
 
@@ -362,12 +381,12 @@ export function Devices({
   // in the filter field) and while a rescan runs (the header says "Scanning…"), so the list
   // never jumps. An empty inventory and an error are explained by the body below; the empty
   // inventory is also announced here, unseen, because the body is not a live region.
-  const emptyTitle = hiddenCount > 0 ? "Windows reported only hidden devices." : "Windows reported no devices.";
+  const emptyTitle = hiddenCount > 0 ? tr.devices.onlyHidden : tr.devices.noneReported;
   let summary: ReactNode = null;
   let quietSummary = false;
-  if (scan.state === "loading") summary = "Reading devices from Windows…";
+  if (scan.state === "loading") summary = tr.devices.reading;
   else if (scan.state === "ready" && views.length > 0) {
-    summary = <InventorySummary sentences={inventorySummary(views)} onFilter={applyFilter} />;
+    summary = <InventorySummary sentences={inventorySummary(views, searching)} onFilter={applyFilter} />;
   } else if (scan.state === "ready") {
     summary = <span className="sr-only">{emptyTitle}</span>;
     quietSummary = true;
@@ -392,7 +411,7 @@ export function Devices({
     body = (
       <StateMessage
         icon={SearchX}
-        title={`No devices match “${query.trim()}”.`}
+        title={tr.devices.noMatch(query.trim())}
         action={
           <button
             type="button"
@@ -402,7 +421,7 @@ export function Devices({
               filter.current?.focus();
             }}
           >
-            Clear filter
+            {tr.devices.clearFilter}
           </button>
         }
       />
@@ -421,10 +440,11 @@ export function Devices({
             onToggle={toggle}
             selectedId={group.key === selectedGroup ? selectedId : null}
             tabStop={group.key === stopGroup ? tabStop : null}
-            checked={checked}
+            checked={picked}
+            pickable={!installHidden}
             searched={searched}
             onSelect={select}
-            onCheck={check}
+            onCheck={onPick}
             rowElements={rowElements}
             headerElements={headerElements}
           />
@@ -437,7 +457,7 @@ export function Devices({
     <section className="pane list-pane" aria-labelledby={headingId}>
       {/* The page's outline: h1 is the detail's title, the groups are h3 under this. */}
       <h2 id={headingId} className="sr-only">
-        Devices
+        {tr.devices.heading}
       </h2>
       <div className="list-toolbar">
         <FilterBox
@@ -452,10 +472,10 @@ export function Devices({
           <Switch
             checked={includeNotPresent}
             onChange={onIncludeNotPresentChange}
-            label="Show disconnected devices"
+            label={tr.devices.showDisconnected}
             disabled={scanning}
           />
-          <Switch checked={showHidden} onChange={onShowHiddenChange} label="Show hidden devices" disabled={scanning} />
+          <Switch checked={showHidden} onChange={onShowHiddenChange} label={tr.devices.showHidden} disabled={scanning} />
         </div>
         <p className={cx("summary", quietSummary && "is-quiet")} role="status">
           {summary}
@@ -471,6 +491,29 @@ export function Devices({
       >
         {body}
       </div>
+      {selectedCount === 0 ? null : (
+        <div className="list-footer">
+          <p className="list-footer-text" role="status">
+            <span className="list-footer-count num">{tr.devices.selected(selectedCount)}</span>
+          </p>
+          <button type="button" className="button" onClick={onClearPicked}>
+            {tr.devices.clearSelection}
+          </button>
+          <button
+            type="button"
+            className="button"
+            data-action="install-selected"
+            aria-disabled={installBlocked !== null || undefined}
+            title={installBlocked ?? tr.devices.installSelectedTitle}
+            onClick={() => {
+              if (installBlocked === null) onInstallSelected();
+            }}
+          >
+            <Download />
+            {tr.devices.installSelected}
+          </button>
+        </div>
+      )}
       <StatusDescriptions />
     </section>
   );

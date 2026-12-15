@@ -1,0 +1,281 @@
+[
+  {
+    "host": "www.catalog.update.microsoft.com",
+    "source": "microsoft-update-catalog",
+    "purpose": "metadata",
+    "verified": false,
+    "phase": 3,
+    "status": "de facto",
+    "note": "Search.aspx, ScopedViewInline.aspx and DownloadDialog.aspx (ARCHITECTURE.md 9.2)."
+  },
+  {
+    "host": "catalog.s.download.windowsupdate.com",
+    "source": "microsoft-update-catalog",
+    "purpose": "download",
+    "verified": false,
+    "phase": 3,
+    "status": "de facto",
+    "note": "Package host. Phase 3 never fetches from it; it is active so that resolve_package can check the URL DownloadDialog.aspx returns (NetClient::normalize_url with the Download purpose). Downloads start in Phase 4."
+  },
+  {
+    "host": "catalog.sf.dl.delivery.mp.microsoft.com",
+    "source": "microsoft-update-catalog",
+    "purpose": "download",
+    "verified": false,
+    "phase": 3,
+    "status": "de facto",
+    "note": "Package host, as above."
+  },
+  {
+    "host": "downloads.dell.com",
+    "source": "dell",
+    "purpose": "metadata",
+    "verified": true,
+    "phase": 5,
+    "status": "verified",
+    "note": null
+  },
+  {
+    "host": "downloads.dell.com",
+    "source": "dell",
+    "purpose": "download",
+    "verified": true,
+    "phase": 5,
+    "status": "verified",
+    "note": null
+  },
+  {
+    "host": "hpia.hpcloud.hp.com",
+    "source": "hp",
+    "purpose": "metadata",
+    "verified": true,
+    "phase": 5,
+    "status": "verified",
+    "note": null
+  },
+  {
+    "host": "ftp.hp.com",
+    "source": "hp",
+    "purpose": "metadata",
+    "verified": true,
+    "phase": 5,
+    "status": "verified",
+    "note": null
+  },
+  {
+    "host": "ftp.hp.com",
+    "source": "hp",
+    "purpose": "download",
+    "verified": true,
+    "phase": 5,
+    "status": "verified",
+    "note": null
+  },
+  {
+    "host": "download.lenovo.com",
+    "source": "lenovo",
+    "purpose": "metadata",
+    "verified": true,
+    "phase": 5,
+    "status": "verified host, de facto catalog path",
+    "note": null
+  },
+  {
+    "host": "download.lenovo.com",
+    "source": "lenovo",
+    "purpose": "download",
+    "verified": true,
+    "phase": 5,
+    "status": "verified host, de facto catalog path",
+    "note": null
+  },
+  {
+    "host": "gfwsl.geforce.com",
+    "source": "nvidia",
+    "purpose": "metadata",
+    "verified": false,
+    "phase": 5,
+    "status": "de facto",
+    "note": null
+  },
+  {
+    "host": "www.nvidia.com",
+    "source": "nvidia",
+    "purpose": "metadata",
+    "verified": true,
+    "phase": 5,
+    "status": "verified host, de facto metadata path",
+    "note": "Metadata only for /Download/API/lookupValueSearch.aspx (ARCHITECTURE.md 9.7)."
+  },
+  {
+    "host": "www.nvidia.com",
+    "source": "nvidia",
+    "purpose": "linkOut",
+    "verified": true,
+    "phase": 5,
+    "status": "verified",
+    "note": null
+  },
+  {
+    "host": "us.download.nvidia.com",
+    "source": "nvidia",
+    "purpose": "download",
+    "verified": true,
+    "phase": 5,
+    "status": "verified",
+    "note": null
+  },
+  {
+    "host": "international.download.nvidia.com",
+    "source": "nvidia",
+    "purpose": "download",
+    "verified": true,
+    "phase": 5,
+    "status": "verified",
+    "note": null
+  },
+  {
+    "host": "www.dell.com",
+    "source": "dell",
+    "purpose": "linkOut",
+    "verified": true,
+    "phase": 5,
+    "status": "verified",
+    "note": null
+  },
+  {
+    "host": "www.hp.com",
+    "source": "hp",
+    "purpose": "linkOut",
+    "verified": true,
+    "phase": 5,
+    "status": "verified",
+    "note": null
+  },
+  {
+    "host": "www.asus.com",
+    "source": "asus",
+    "purpose": "linkOut",
+    "verified": true,
+    "phase": 5,
+    "status": "verified host; page paths checked in Phase 5",
+    "note": null
+  },
+  {
+    "host": "www.acer.com",
+    "source": "acer",
+    "purpose": "linkOut",
+    "verified": false,
+    "phase": 5,
+    "status": "unverified",
+    "note": "The site timed out or returned 403 during research (oem_sources.md ACER-1)."
+  },
+  {
+    "host": "www.msi.com",
+    "source": "msi",
+    "purpose": "linkOut",
+    "verified": false,
+    "phase": 5,
+    "status": "unverified",
+    "note": "The site timed out or returned 403 during research (oem_sources.md MSI-1)."
+  },
+  {
+    "host": "www.microsoft.com",
+    "source": "surface",
+    "purpose": "linkOut",
+    "verified": true,
+    "phase": 5,
+    "status": "verified",
+    "note": null
+  },
+  {
+    "host": "www.amd.com",
+    "source": "amd",
+    "purpose": "linkOut",
+    "verified": true,
+    "phase": 5,
+    "status": "verified",
+    "note": null
+  },
+  {
+    "host": "www.intel.com",
+    "source": "intel",
+    "purpose": "linkOut",
+    "verified": true,
+    "phase": 5,
+    "status": "verified",
+    "note": null
+  },
+  {
+    "host": "www.realtek.com",
+    "source": "realtek",
+    "purpose": "linkOut",
+    "verified": true,
+    "phase": 5,
+    "status": "verified",
+    "note": null
+  },
+  {
+    "host": "support.hp.com",
+    "source": "hp",
+    "purpose": "linkOut",
+    "verified": true,
+    "phase": 5,
+    "status": "verified",
+    "note": "HP driver page (links.rs), checked 2026-12-15."
+  },
+  {
+    "host": "support.microsoft.com",
+    "source": "surface",
+    "purpose": "linkOut",
+    "verified": true,
+    "phase": 5,
+    "status": "verified",
+    "note": "Surface drivers and firmware page (links.rs), checked 2026-12-15."
+  },
+  {
+    "host": "www.logitech.com",
+    "source": null,
+    "purpose": "linkOut",
+    "verified": true,
+    "phase": 5,
+    "status": "verified",
+    "note": "Companion software: Logi Options+ (ARCHITECTURE.md 9.9), checked 2026-12-15."
+  },
+  {
+    "host": "www.logitechg.com",
+    "source": null,
+    "purpose": "linkOut",
+    "verified": true,
+    "phase": 5,
+    "status": "verified",
+    "note": "Companion software: Logitech G HUB, checked 2026-12-15."
+  },
+  {
+    "host": "www.razer.com",
+    "source": null,
+    "purpose": "linkOut",
+    "verified": true,
+    "phase": 5,
+    "status": "verified",
+    "note": "Companion software: Razer Synapse, checked 2026-12-15."
+  },
+  {
+    "host": "www.corsair.com",
+    "source": null,
+    "purpose": "linkOut",
+    "verified": true,
+    "phase": 5,
+    "status": "verified",
+    "note": "Companion software: Corsair iCUE, checked 2026-12-15."
+  },
+  {
+    "host": "api.anthropic.com",
+    "source": null,
+    "purpose": "assistant",
+    "verified": true,
+    "phase": 6,
+    "status": "verified",
+    "note": "Anthropic Messages API for the assistant (D45); only when the user turned the assistant on and stored a key."
+  }
+]

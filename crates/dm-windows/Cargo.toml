@@ -11,3 +11,8 @@ tracing.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows.workspace = true
+# Phase 4: the helper pipe frames `dm-core::helper_proto` messages as JSON (`frame`,
+# `launcher`), and the launcher names its pipe with a UUID v4 (ARCHITECTURE.md 4.2).
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true

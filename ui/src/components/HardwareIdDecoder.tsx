@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { parseHardwareId } from "../lib/hardwareId";
 import { CopyButton } from "./CopyButton";
 import { RegisterMap, type RegisterCell } from "./RegisterMap";
@@ -17,8 +18,8 @@ export function HardwareIdDecoder({ id }: { id: string }) {
     <RegisterMap
       raw={decoded.id}
       cells={cells}
-      label="Fields of the hardware ID"
-      action={<CopyButton value={decoded.id} label="the hardware ID" />}
+      label={tr.decoders.hardwareIdFields}
+      action={<CopyButton value={decoded.id} label={tr.decoders.hardwareIdCopy} />}
     />
   );
 }

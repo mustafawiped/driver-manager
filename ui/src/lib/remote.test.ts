@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { tr } from "../i18n";
 import { toAppError } from "./remote";
 
 describe("toAppError", () => {
@@ -10,7 +11,7 @@ describe("toAppError", () => {
   it("wraps anything else with its text as the detail", () => {
     expect(toAppError(new Error("IPC closed"))).toEqual({
       code: "internal",
-      message: "The app could not complete this request.",
+      message: tr.app.requestFailed,
       detail: "IPC closed",
       retriable: true,
     });

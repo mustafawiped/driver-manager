@@ -1,0 +1,18 @@
+[package]
+name = "dm-assistant"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# The assistant (D45): a chat with Claude through the Anthropic Messages API, over the
+# allow-listed `dm-net` client. Read-only: its tools read this PC's state through the
+# `World` trait (implemented by the app) and can only suggest plans. No platform code.
+[dependencies]
+async-trait.workspace = true
+dm-core.workspace = true
+dm-net.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true

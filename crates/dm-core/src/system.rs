@@ -71,6 +71,18 @@ pub struct OsInfo {
     pub process_arch: Arch,
 }
 
+impl OsInfo {
+    /// First build of Windows 11 24H2 and Windows Server 2025.
+    pub const BUILD_24H2: u32 = 26_100;
+
+    /// Microsoft's 2026 kernel driver policy, which removes trust from cross-signed drivers,
+    /// applies to this Windows: Windows 11 24H2 and later and Windows Server 2025, never
+    /// Windows 10 (D29, D44).
+    pub fn has_2026_driver_policy(&self) -> bool {
+        self.build >= Self::BUILD_24H2
+    }
+}
+
 /// Physical form, from the SMBIOS chassis type (structure type 3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -144,6 +156,29 @@ impl UpdatePolicy {
     }
 }
 
+/// Whether memory integrity (hypervisor-protected code integrity, HVCI) runs now (D28).
+/// Read unelevated at every scan, because it can change between scans, from documented
+/// sources in a fixed order (ARCHITECTURE.md 8.4). The `DeviceGuard\Scenarios` registry values
+/// are configuration, not running state, and are never read as "running". The app never
+/// changes memory integrity and never suggests turning it off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum MemoryIntegrity {
+    Running,
+    NotRunning,
+    /// No source could be read. Never a guess; treated as "possibly on".
+    Unknown,
+}
+
+impl MemoryIntegrity {
+    /// Running, or unknown and therefore possibly on: the Phase 4 screen (D28) runs its
+    /// checks and warns in both cases.
+    pub fn may_be_on(self) -> bool {
+        !matches!(self, Self::NotRunning)
+    }
+}
+
 /// SMBIOS-derived identity used to pick OEM catalogs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -169,8 +204,39 @@ pub struct SystemInfo {
     pub oem: OemVendor,
     pub os: OsInfo,
     pub policy: UpdatePolicy,
+    /// Memory integrity as it runs now (D28).
+    pub memory_integrity: MemoryIntegrity,
     /// `policy.is_managed()`, computed by the backend: the app is report-only (D9).
     pub managed: bool,
     /// `os.native_arch` is not `X64`, computed by the backend: the app only reports (D15).
     pub read_only: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn memory_integrity_unknown_counts_as_possibly_on() {
+        assert!(MemoryIntegrity::Running.may_be_on());
+        assert!(MemoryIntegrity::Unknown.may_be_on());
+        assert!(!MemoryIntegrity::NotRunning.may_be_on());
+    }
+
+    #[test]
+    fn the_2026_driver_policy_starts_with_24h2() {
+        let os = |build| OsInfo {
+            product_name: "Windows".into(),
+            version: format!("10.0.{build}"),
+            build,
+            ubr: 0,
+            display_version: None,
+            native_arch: Arch::X64,
+            process_arch: Arch::X64,
+        };
+        assert!(!os(19_045).has_2026_driver_policy()); // Windows 10 22H2
+        assert!(!os(22_631).has_2026_driver_policy()); // Windows 11 23H2
+        assert!(os(26_100).has_2026_driver_policy()); // 24H2, Server 2025
+        assert!(os(26_300).has_2026_driver_policy());
+    }
 }

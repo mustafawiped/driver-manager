@@ -8,11 +8,13 @@ Phase 2 the Rust blocks below become `crates/dm-core/src/*.rs` verbatim and are
 compiled first; any change after that happens in code, and this file is
 regenerated from it.
 
-> **Compile status (2026-12-10):** the types used by Phase 2 are implemented in
-> `crates/dm-core` and compiled and tested with Rust 1.100.1 (MSRV 1.92, the
+> **Compile status (2026-12-11):** the types used by Phases 2 and 3 are implemented
+> in `crates/dm-core` and compiled and tested with Rust 1.100.1 (MSRV 1.92, the
 > MSRV of Tauri 2.13), edition 2024, `serde` 1, `thiserror` 2, `async-trait` 0.1
-> and `ts-rs` 12. Where this document and the code differ, the code is current
-> for Phase 2; types for later phases are design only.
+> and `ts-rs` 12. Phase 3 stage 1 added the `search` module, the D22 to D44 fields
+> and the `WindowsUpdateAgent` and `DriverStoreSearch` platform traits. Where this
+> document and the code differ, the code is current; types for later phases are
+> design only.
 
 ## 1. Wire conventions
 
@@ -81,6 +83,7 @@ pub mod job;
 pub mod plan;
 pub mod platform;
 pub mod rank;
+pub mod search;
 pub mod settings;
 pub mod signature;
 pub mod source;
@@ -122,6 +125,33 @@ string_id! {
     /// PnP device instance ID, e.g. `PCI\VEN_8086&DEV_A0F0&SUBSYS_...\3&11583659&0&A3`.
     DeviceId
 }
+impl DeviceId {
+    /// The ID for log lines: see [`redact_device_id`].
+    pub fn redacted(&self) -> String {
+        redact_device_id(&self.0)
+    }
+}
+
+/// A device instance ID with its last segment (the instance part, which for USB and some
+/// other buses is the device's serial number) replaced by an 8-digit hash, so that log lines
+/// can be correlated without recording serials (ARCHITECTURE.md 16). The enumerator and the
+/// device part are kept: `USB\VID_1A86&PID_55D3\5&2A3B&0&1` becomes
+/// `USB\VID_1A86&PID_55D3\#1f0c3a9b`. The hash is FNV-1a over the upper-cased segment, so the
+/// same device gives the same value in every run. An ID without a backslash is returned whole.
+pub fn redact_device_id(id: &str) -> String {
+    match id.rsplit_once('\\') {
+        Some((head, instance)) => {
+            let mut hash: u32 = 0x811c_9dc5;
+            for byte in instance.bytes().map(|b| b.to_ascii_uppercase()) {
+                hash ^= u32::from(byte);
+                hash = hash.wrapping_mul(0x0100_0193);
+            }
+            format!("{head}\\#{hash:08x}")
+        }
+        None => id.to_owned(),
+    }
+}
+
 string_id! {
     /// Backend-minted handle of a driver candidate.
     CandidateId
@@ -146,7 +176,9 @@ string_id! {
 }
 
 /// Driver sources known to v1, in the spec's priority order. `Acer`, `Msi` and `Surface`
-/// are link-out sources (ARCHITECTURE.md 9.6).
+/// are link-out sources (ARCHITECTURE.md 9.6). The last three are copies already on this
+/// PC (D24, ARCHITECTURE.md 9.12). Phase 3 builds `DriverStore`; `WindowsOld` and
+/// `LocalFolder` come in Phase 5 and start off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[serde(rename_all = "kebab-case")]
 #[ts(export)]
@@ -164,6 +196,42 @@ pub enum SourceId {
     Amd,
     Intel,
     Realtek,
+    /// Packages already in this PC's Driver Store, ranked by Windows itself (D24).
+    DriverStore,
+    /// The previous Windows installation's Driver Store, while `Windows.old` exists (D24).
+    WindowsOld,
+    /// A folder the user chose, or the `DevicePath` entries; origin unknown (D24). Opt-in.
+    LocalFolder,
+}
+
+impl SourceId {
+    /// Every source, in declaration order. `Settings` holds one entry for each.
+    pub const ALL: [SourceId; 16] = [
+        Self::WindowsUpdate,
+        Self::MicrosoftUpdateCatalog,
+        Self::Dell,
+        Self::Hp,
+        Self::Lenovo,
+        Self::Asus,
+        Self::Acer,
+        Self::Msi,
+        Self::Surface,
+        Self::Nvidia,
+        Self::Amd,
+        Self::Intel,
+        Self::Realtek,
+        Self::DriverStore,
+        Self::WindowsOld,
+        Self::LocalFolder,
+    ];
+
+    /// The source reads packages that are already on this PC; it sends nothing anywhere.
+    pub fn is_local(self) -> bool {
+        matches!(
+            self,
+            Self::DriverStore | Self::WindowsOld | Self::LocalFolder
+        )
+    }
 }
 ```
 
@@ -245,9 +313,24 @@ impl DriverDate {
     pub fn from_inf(s: &str) -> Result<Self, ParseError> {
         let err = || ParseError::Date(s.to_owned());
         let mut it = s.trim().split('/');
-        let month = it.next().ok_or_else(err)?.trim().parse::<u8>().map_err(|_| err())?;
-        let day = it.next().ok_or_else(err)?.trim().parse::<u8>().map_err(|_| err())?;
-        let year = it.next().ok_or_else(err)?.trim().parse::<u16>().map_err(|_| err())?;
+        let month = it
+            .next()
+            .ok_or_else(err)?
+            .trim()
+            .parse::<u8>()
+            .map_err(|_| err())?;
+        let day = it
+            .next()
+            .ok_or_else(err)?
+            .trim()
+            .parse::<u8>()
+            .map_err(|_| err())?;
+        let year = it
+            .next()
+            .ok_or_else(err)?
+            .trim()
+            .parse::<u16>()
+            .map_err(|_| err())?;
         if it.next().is_some() {
             return Err(err());
         }
@@ -262,9 +345,21 @@ impl FromStr for DriverDate {
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         let err = || ParseError::Date(s.to_owned());
         let mut it = s.trim().split('-');
-        let year = it.next().ok_or_else(err)?.parse::<u16>().map_err(|_| err())?;
-        let month = it.next().ok_or_else(err)?.parse::<u8>().map_err(|_| err())?;
-        let day = it.next().ok_or_else(err)?.parse::<u8>().map_err(|_| err())?;
+        let year = it
+            .next()
+            .ok_or_else(err)?
+            .parse::<u16>()
+            .map_err(|_| err())?;
+        let month = it
+            .next()
+            .ok_or_else(err)?
+            .parse::<u8>()
+            .map_err(|_| err())?;
+        let day = it
+            .next()
+            .ok_or_else(err)?
+            .parse::<u8>()
+            .map_err(|_| err())?;
         if it.next().is_some() {
             return Err(err());
         }
@@ -296,7 +391,9 @@ fn days_in_month(year: u16, month: u8) -> u8 {
     match month {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
         4 | 6 | 9 | 11 => 30,
-        2 if (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 => 29,
+        2 if (year.is_multiple_of(4) && !year.is_multiple_of(100)) || year.is_multiple_of(400) => {
+            29
+        }
         2 => 28,
         _ => 0,
     }
@@ -391,13 +488,18 @@ impl DriverRank {
     }
 
     /// The device's own ID string this rank says matched.
-    pub fn matched_id<'a>(self, hardware_ids: &'a [String], compatible_ids: &'a [String]) -> Option<&'a str> {
+    pub fn matched_id<'a>(
+        self,
+        hardware_ids: &'a [String],
+        compatible_ids: &'a [String],
+    ) -> Option<&'a str> {
         let list = match self.match_type() {
             MatchType::HardwareToHardware | MatchType::HardwareToCompatible => hardware_ids,
             MatchType::CompatibleToHardware | MatchType::CompatibleToCompatible => compatible_ids,
             MatchType::Undefined => return None,
         };
-        list.get(usize::from(self.device_id_index())).map(String::as_str)
+        list.get(usize::from(self.device_id_index()))
+            .map(String::as_str)
     }
 
     /// Windows treats the package as signed (`rank & SIGNERSCORE_SIGNED_MASK == 0`).
@@ -548,6 +650,18 @@ pub struct OsInfo {
     pub process_arch: Arch,
 }
 
+impl OsInfo {
+    /// First build of Windows 11 24H2 and Windows Server 2025.
+    pub const BUILD_24H2: u32 = 26_100;
+
+    /// Microsoft's 2026 kernel driver policy, which removes trust from cross-signed drivers,
+    /// applies to this Windows: Windows 11 24H2 and later and Windows Server 2025, never
+    /// Windows 10 (D29, D44).
+    pub fn has_2026_driver_policy(&self) -> bool {
+        self.build >= Self::BUILD_24H2
+    }
+}
+
 /// Physical form, from the SMBIOS chassis type (structure type 3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -621,6 +735,29 @@ impl UpdatePolicy {
     }
 }
 
+/// Whether memory integrity (hypervisor-protected code integrity, HVCI) runs now (D28).
+/// Read unelevated at every scan, because it can change between scans, from documented
+/// sources in a fixed order (ARCHITECTURE.md 8.4). The `DeviceGuard\Scenarios` registry values
+/// are configuration, not running state, and are never read as "running". The app never
+/// changes memory integrity and never suggests turning it off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum MemoryIntegrity {
+    Running,
+    NotRunning,
+    /// No source could be read. Never a guess; treated as "possibly on".
+    Unknown,
+}
+
+impl MemoryIntegrity {
+    /// Running, or unknown and therefore possibly on: the Phase 4 screen (D28) runs its
+    /// checks and warns in both cases.
+    pub fn may_be_on(self) -> bool {
+        !matches!(self, Self::NotRunning)
+    }
+}
+
 /// SMBIOS-derived identity used to pick OEM catalogs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -646,6 +783,8 @@ pub struct SystemInfo {
     pub oem: OemVendor,
     pub os: OsInfo,
     pub policy: UpdatePolicy,
+    /// Memory integrity as it runs now (D28).
+    pub memory_integrity: MemoryIntegrity,
     /// `policy.is_managed()`, computed by the backend: the app is report-only (D9).
     pub managed: bool,
     /// `os.native_arch` is not `X64`, computed by the backend: the app only reports (D15).
@@ -662,8 +801,9 @@ use ts_rs::TS;
 
 use crate::{
     ids::DeviceId,
-    rank::DriverRank,
-    signature::SignatureInfo,
+    rank::{DriverRank, MatchType},
+    signature::{SignatureInfo, SignatureKind},
+    system::OsInfo,
     version::{DriverDate, DriverVersion},
 };
 
@@ -801,8 +941,120 @@ pub struct InstalledDriver {
     /// Rank Windows assigned at install time (`DEVPKEY_Device_DriverRank`).
     pub rank: Option<DriverRank>,
     pub signature: Option<SignatureInfo>,
-    /// True when the INF ships with Windows (not an `oemNN.inf`).
-    pub inbox: bool,
+    /// `Some` when the INF ships with Windows (not an `oem<N>.inf`): which of the three D31
+    /// kinds it is (`InboxKind::classify`). `None` for a third-party package. The three kinds
+    /// are one field so that they cannot contradict each other.
+    pub inbox: Option<InboxKind>,
+}
+
+/// How a driver that ships with Windows serves its device (D31). Read at every scan:
+/// cumulative updates can remove in-box drivers, so "in-box" is never a fixed list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum InboxKind {
+    /// Windows' generic class driver: Windows reports a generic driver
+    /// (`DEVPKEY_Device_GenericDriverInstalled`), or the INF matched one of the device's
+    /// compatible IDs. Shown as "Uses Windows' built-in class driver".
+    Generic,
+    /// A Microsoft INF written for this device and matched on one of its hardware IDs, such
+    /// as `netrtl64.inf`. Shown as "Up to date (driver included with Windows)" once a
+    /// search finds nothing better. Never called generic.
+    DeviceSpecific,
+    /// Microsoft Basic Display Adapter (`display.inf`, section `MSBDA`): "Basic display
+    /// driver: limited resolution and no acceleration". The device counts as missing its
+    /// driver (ARCHITECTURE.md 8.3).
+    BasicDisplay,
+}
+
+impl InboxKind {
+    /// The kind of an installed driver, or `None` for a third-party package (`oem<N>.inf`).
+    ///
+    /// Basic Display first, then Windows' own generic flag, then the ID the driver matched:
+    /// `matching_device_id` when Windows reports it, else the match type in the installed
+    /// `rank`. A hardware-ID match is device-specific and a compatible-ID match generic. When
+    /// neither tells, the driver is called device-specific: the app never calls a driver
+    /// generic without evidence (D31), and a device-specific driver is searched by every
+    /// source.
+    /// `driver.inbox` itself is ignored; the result is what it should hold.
+    pub fn classify(
+        driver: &InstalledDriver,
+        hardware_ids: &[String],
+        compatible_ids: &[String],
+        generic_driver_installed: bool,
+    ) -> Option<Self> {
+        if is_third_party_inf(&driver.inf_name) {
+            return None;
+        }
+        let basic_display = driver.inf_name.eq_ignore_ascii_case("display.inf")
+            || driver
+                .inf_section
+                .as_deref()
+                .is_some_and(|s| s.eq_ignore_ascii_case("MSBDA"));
+        if basic_display {
+            return Some(Self::BasicDisplay);
+        }
+        if generic_driver_installed {
+            return Some(Self::Generic);
+        }
+        let listed = |ids: &[String], id: &str| ids.iter().any(|x| x.eq_ignore_ascii_case(id));
+        if let Some(id) = driver.matching_device_id.as_deref() {
+            if listed(hardware_ids, id) {
+                return Some(Self::DeviceSpecific);
+            }
+            if listed(compatible_ids, id) {
+                return Some(Self::Generic);
+            }
+        }
+        match driver.rank.map(DriverRank::match_type) {
+            Some(MatchType::CompatibleToHardware | MatchType::CompatibleToCompatible) => {
+                Some(Self::Generic)
+            }
+            _ => Some(Self::DeviceSpecific),
+        }
+    }
+}
+
+/// `oem<N>.inf`: the published name of a third-party package in `%windir%\INF`
+/// (ARCHITECTURE.md 8.2). Every other INF name there ships with Windows.
+pub fn is_third_party_inf(inf_name: &str) -> bool {
+    let lower = inf_name.to_ascii_lowercase();
+    lower
+        .strip_prefix("oem")
+        .and_then(|rest| rest.strip_suffix(".inf"))
+        .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// A risk of the driver already installed, shown on the device without alarm styling and
+/// without counts (D29, D40). Read-only: the app never removes or disables anything.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum DriverWarning {
+    /// "May stop loading under Windows' 2026 driver policy, if it includes a kernel driver."
+    /// A third-party driver whose catalog is not signed by Microsoft (`SignatureKind::Untrusted`,
+    /// which covers vendor-only and cross-signed catalogs, or `Unsigned`), on Windows 11 24H2
+    /// or later or Windows Server 2025 (`OsInfo::has_2026_driver_policy`); never on Windows 10.
+    /// Attestation-signed catalogs are Microsoft-signed and get no warning until a lab test
+    /// shows otherwise (V-10). Whether the package holds a kernel-mode driver is not read.
+    DriverPolicy2026,
+}
+
+/// The D29 warnings for one device's installed driver. Pure: built from the inventory only.
+pub fn installed_driver_warnings(device: &Device, os: &OsInfo) -> Vec<DriverWarning> {
+    let Some(driver) = &device.driver else {
+        return Vec::new();
+    };
+    let not_microsoft = driver.inbox.is_none()
+        && driver
+            .signature
+            .as_ref()
+            .is_some_and(|s| matches!(s.kind, SignatureKind::Untrusted | SignatureKind::Unsigned));
+    if not_microsoft && os.has_2026_driver_policy() {
+        vec![DriverWarning::DriverPolicy2026]
+    } else {
+        Vec::new()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -840,13 +1092,17 @@ pub enum DeviceStatus {
     /// At least one offered candidate (`Verdict::is_offer`). A `WindowsUpdateOnly` offer
     /// counts too: an update exists, but only Windows Update can install it.
     UpdateAvailable,
+    /// No usable driver: problem code 1, 18 or 28, no driver on a device that does not run
+    /// without one, or Microsoft Basic Display (`InboxKind::BasicDisplay`, D31).
     MissingDriver,
     /// Nothing to install: a keyboard or mouse on an in-box Windows driver (D17), or a device
     /// that Windows runs without a driver (ARCHITECTURE.md 8.3). Left out of every search,
     /// so it never gets candidates.
     NoDriverNeeded,
-    /// No search ran yet, no enabled source covers this device, its search failed, or it has
-    /// only to-be-confirmed candidates (`Verdict::is_pending`).
+    /// No search ran yet, the search has not reached this device ("not checked yet",
+    /// `CheckState::NotCheckedYet`), no enabled source covers it, a source did not finish
+    /// for it (`CheckState::Partial`) and nothing was offered, or it has only
+    /// to-be-confirmed candidates (`Verdict::is_pending`).
     Unknown,
 }
 ```
@@ -923,6 +1179,7 @@ use crate::{
     ids::{CandidateId, DeviceId, LinkId, SourceId},
     plan::RiskFlag,
     rank::DriverRank,
+    search::NoDriverReason,
     signature::SignatureKind,
     source::TrustTier,
     system::Arch,
@@ -1018,9 +1275,18 @@ impl PackageRef {
     /// `COM1`, with or without an extension.
     pub fn is_valid_file_name(name: &str) -> bool {
         let shape = name.len() <= 100
-            && name.bytes().next().is_some_and(|b| b.is_ascii_alphanumeric())
-            && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
-        let stem = name.split('.').next().unwrap_or_default().to_ascii_uppercase();
+            && name
+                .bytes()
+                .next()
+                .is_some_and(|b| b.is_ascii_alphanumeric())
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
+        let stem = name
+            .split('.')
+            .next()
+            .unwrap_or_default()
+            .to_ascii_uppercase();
         let device = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
             || ((stem.starts_with("COM") || stem.starts_with("LPT"))
                 && stem.len() == 4
@@ -1056,6 +1322,89 @@ pub enum InstallMethod {
     /// adds that turning the source on may let the app download it. Never in a plan
     /// (ARCHITECTURE.md 9.2).
     WindowsUpdateOnly,
+    /// The package is already on this PC (`SourceId::DriverStore`; from Phase 5 also
+    /// `WindowsOld` and `LocalFolder`, D24). `package` is `None`: nothing is downloaded.
+    /// The backend keeps the INF path; the UI never sends it. Phase 4 copies the package
+    /// files into the job folder and runs 11.2 from step 6, like an extracted download, so
+    /// D8 and every pre-screen still apply (ARCHITECTURE.md 9.12).
+    LocalPackage,
+}
+
+/// The Windows generation a Catalog product label names (D22). The label map that turns
+/// labels into classes is data (`dm-sources`), not code, because Microsoft does not
+/// document the labels (V-19). Labels never decide OS applicability; the INF does (D26 P1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum OsLabelClass {
+    /// Windows 10 or 11.
+    Current,
+    /// An S mode twin of a current label; collapsed into its twin.
+    Smode,
+    /// Windows 8.1 or 8.1 and later.
+    Legacy81,
+    /// Windows 7 or 8.
+    Legacy7,
+    /// Windows Vista or older. Never offered.
+    PreVista,
+    /// A product the app never offers, such as a "... Dynamic update" publication.
+    Excluded,
+}
+
+impl OsLabelClass {
+    /// Never offered, not even in the all-candidates view: `Verdict::NotApplicable`.
+    pub fn is_never_offered(self) -> bool {
+        matches!(self, Self::PreVista | Self::Excluded)
+    }
+
+    /// Built for Windows 7, 8 or 8.1: the candidate carries `RiskFlag::BuiltForOlderWindows`.
+    pub fn is_legacy(self) -> bool {
+        matches!(self, Self::Legacy81 | Self::Legacy7)
+    }
+}
+
+/// Why a candidate is `Verdict::NotApplicable` (D26). Phase 3 sets the metadata reasons;
+/// the package reasons come from the Phase 4 pre-screens P1 to P5.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum NotApplicableReason {
+    /// The INF class is `Firmware`, `Extension` or `SoftwareComponent` (D16).
+    InfClass,
+    /// The source says the package is not built for x64.
+    Architecture,
+    /// Only never-offered Catalog labels (`OsLabelClass::is_never_offered`, D22).
+    OsLabel,
+    /// P0, the Catalog details gate: none of the device's IDs equals an ID on the details
+    /// page, or the languages do not fit (D22).
+    DetailsGate,
+    /// The ranking oracle found no match between the INF and the device.
+    NoMatch,
+    /// P1: the INF has no amd64 Models section.
+    NoX64Package,
+    /// P3: a kernel binary is not x64 native code.
+    NoX64Binary,
+    /// P1: the INF excludes this Windows build.
+    OsExcluded,
+    /// P5: the package uses a driver model Windows removed (NDIS 5.x, XDDM and similar).
+    DriverModelRemoved,
+    /// P1: a declared install section is missing (case ZB).
+    PackageDefective,
+}
+
+impl NotApplicableReason {
+    /// The D30 reason a device gets when every candidate failed this way.
+    pub fn no_driver_reason(self) -> NoDriverReason {
+        match self {
+            Self::Architecture | Self::NoX64Package | Self::NoX64Binary => {
+                NoDriverReason::NoX64Package
+            }
+            Self::OsLabel | Self::OsExcluded => NoDriverReason::OsExcluded,
+            Self::DriverModelRemoved => NoDriverReason::DriverModelRemoved,
+            Self::PackageDefective => NoDriverReason::PackageDefective,
+            Self::InfClass | Self::DetailsGate | Self::NoMatch => NoDriverReason::NoOfficialSource,
+        }
+    }
 }
 
 /// Result of comparing a candidate with the installed driver the way PnP does.
@@ -1075,8 +1424,8 @@ pub enum Verdict {
     Older,
     /// Ranks worse than the installed driver; Windows would not select it. Never offered.
     LowerRank,
-    /// Architecture or OS version does not fit, or the INF class is `Firmware`, `Extension`
-    /// or `SoftwareComponent` (D16).
+    /// The package cannot serve this device here; `DriverCandidate::not_applicable` says why
+    /// (D26). Listed only in the all-candidates view, and as D30 evidence.
     NotApplicable,
     /// The rank cannot be known before download. Shown in the detail panel as "possible
     /// update, to be confirmed", never offered. For a candidate that
@@ -1085,8 +1434,9 @@ pub enum Verdict {
 }
 
 impl Verdict {
-    /// Shown as an available update: sets `DeviceStatus::UpdateAvailable`, can be the best
-    /// candidate, and can go into an install plan when the candidate `is_installable`.
+    /// An offer: Windows would select it. It sets `DeviceStatus::UpdateAvailable` and can be
+    /// the best candidate when the candidate also `counts_as_update` (and `can_be_best`), and
+    /// it can go into an install plan when the candidate `is_installable`.
     pub fn is_offer(self) -> bool {
         matches!(self, Self::FillsMissing | Self::BetterRank | Self::Newer)
     }
@@ -1141,13 +1491,16 @@ pub struct DriverCandidate {
     /// INF class as the source reports it (WUA `DriverClass`). Screens `Firmware`,
     /// `Extension` and `SoftwareComponent` packages before download (D16).
     pub inf_class: Option<String>,
-    /// WUA `BrowseOnly`: an optional update.
+    /// WUA `BrowseOnly`: an optional update, shown as "Optional update from Windows Update"
+    /// (D34).
     pub optional: bool,
     pub package: Option<PackageRef>,
     pub install_method: InstallMethod,
-    /// Before download: what the source guarantees. After a dry run: the verified kind
-    /// (`DryRunReport::signature`).
+    /// Before download: what the source guarantees (for the Driver Store: the INF's checked
+    /// signature). After a dry run: the verified kind (`DryRunReport::signature`).
     pub signature: SignatureKind,
+    /// An estimate from the matched ID (10.2), or, for a `DriverStore` candidate, the rank
+    /// Windows itself computed, which makes its verdict definitive (9.12).
     pub estimated_rank: Option<DriverRank>,
     /// After a dry run: `DryRunReport::verdict`.
     pub verdict: Verdict,
@@ -1155,9 +1508,37 @@ pub struct DriverCandidate {
     pub risks: Vec<RiskFlag>,
     /// Most important first.
     pub reasons: Vec<Reason>,
+    /// Set exactly when `verdict` is `NotApplicable`.
+    pub not_applicable: Option<NotApplicableReason>,
+    /// The Catalog label class (D22); `None` for other sources.
+    pub os_label_class: Option<OsLabelClass>,
+    /// Listed only in the device's all-candidates view, never preselected and never the
+    /// best candidate: a possibly withdrawn driver (D34), a `BuiltForOlderWindows` one when
+    /// an unflagged candidate for the device passes every check (D23), or a `NotApplicable`
+    /// one.
+    pub hidden_by_default: bool,
+    /// RFC 3339 UTC time of the source data this candidate rests on (D39 "data as of"): the
+    /// search time, or for a cached Catalog answer the time it was fetched.
+    pub data_as_of: Option<String>,
 }
 
 impl DriverCandidate {
+    /// Sets `DeviceStatus::UpdateAvailable` (ARCHITECTURE.md 10.6): an offer that is listed by
+    /// default and not built for older Windows. A `BuiltForOlderWindows` offer appears only
+    /// after the per-device opt-in (D23), so it never changes the badge.
+    pub fn counts_as_update(&self) -> bool {
+        self.verdict.is_offer()
+            && !self.hidden_by_default
+            && !self.risks.contains(&RiskFlag::BuiltForOlderWindows)
+    }
+
+    /// May be the device's best candidate (ARCHITECTURE.md 10.5): it `counts_as_update` and is
+    /// not a chip-vendor driver that would replace the PC maker's (`ReplacesOemDriver`).
+    /// Such offers stay selectable by hand.
+    pub fn can_be_best(&self) -> bool {
+        self.counts_as_update() && !self.risks.contains(&RiskFlag::ReplacesOemDriver)
+    }
+
     /// Can go into an install plan: an offer that this app can download and install.
     /// A `WindowsUpdateOnly` offer is shown as an available update, but only Windows
     /// Update can install it (ARCHITECTURE.md 9.2).
@@ -1240,6 +1621,19 @@ pub enum RiskFlag {
     NotOfferedByWindowsUpdate,
     /// A chip vendor's generic driver would replace the driver the PC maker provides.
     ReplacesOemDriver,
+    /// Made for Windows 7, 8 or 8.1 (D23): a legacy Catalog label class, a Win7 or Win8 OEM
+    /// catalog key, or an INF without an `NTamd64.10.0` section whose catalog has no
+    /// `2:10.0` OSAttr. A label, not an applicability gate. Never best, never preselected,
+    /// never in a batch; shown after a per-device opt-in, with "Made for Windows 7/8.1,
+    /// signed by Microsoft. Windows Update does not offer it for this Windows version."
+    BuiltForOlderWindows,
+    /// Windows Update offered this driver before and no longer does: Microsoft may have
+    /// withdrawn it (D34). Its Catalog copy is listed only in the all-candidates view.
+    PossiblyWithdrawn,
+    /// The Catalog's Company for the package is neither this PC's maker nor the device's
+    /// chip vendor, so it is probably made for another maker's computers (D22, R9). The
+    /// signal is [unverified] (V-40): Company can also be a board partner.
+    MadeForOtherMaker,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
@@ -1296,7 +1690,9 @@ pub enum RestorePointPlan {
     /// System Protection is off on the system drive (the Windows 11 default).
     Disabled,
     /// Windows silently reuses a point created in the last 24 hours (ARCHITECTURE.md, section 12).
-    MayBeSkipped { since: String },
+    MayBeSkipped {
+        since: String,
+    },
     /// The unprivileged app cannot tell; the helper finds out when it tries.
     Unknown,
     /// Dry run, or a plan that only deletes backups: no driver changes.
@@ -1583,7 +1979,10 @@ pub struct HistoryEntry {
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::ids::SourceId;
+use crate::{
+    error::{AppError, ErrorCode},
+    ids::SourceId,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -1609,12 +2008,59 @@ pub struct Settings {
     pub privacy_notice_accepted: bool,
     /// Start every plan as a dry run.
     pub default_dry_run: bool,
+    /// Catalog requests in flight at once (D22, D37): 1 by default, 2 only as an opt-in.
+    /// The Catalog publishes no rate or concurrency terms (V-21).
+    pub catalog_concurrency: u8,
+    /// The language of the app (phase 7): `None` follows Windows. Missing in older files,
+    /// which therefore follow Windows after an upgrade (English on a non-Turkish Windows).
+    #[serde(default)]
+    pub language: Option<Language>,
+}
+
+/// `dm_core::lang::Language`, serialised "tr" or "en". User-facing backend text uses the
+/// process-wide current language (`dm_core::lang`); `detail` fields and logs stay English.
+/// Text is written in the language current when it is made and never translated later:
+/// history outcomes and rollback reasons keep the language of the job that wrote them, so
+/// History may show both languages after a change.
+#[serde(rename_all = "lowercase")]
+pub enum Language { Tr, En }
+
+impl Settings {
+    /// The highest `catalog_concurrency` the user may choose.
+    pub const MAX_CATALOG_CONCURRENCY: u8 = 2;
+
+    /// `set_settings` refuses anything else with `InvalidInput`: exactly one entry per
+    /// `SourceId`, and a Catalog concurrency of 1 or 2.
+    pub fn validate(&self) -> Result<(), AppError> {
+        let invalid = |what: &str| {
+            AppError::new(ErrorCode::InvalidInput, "These settings are not valid.")
+                .with_detail(what.to_owned())
+        };
+        for id in SourceId::ALL {
+            let count = self.sources.iter().filter(|s| s.id == id).count();
+            if count != 1 {
+                return Err(invalid(&format!("source {id:?} listed {count} times")));
+            }
+        }
+        if self.sources.len() != SourceId::ALL.len() {
+            return Err(invalid("unknown source entries"));
+        }
+        if !(1..=Self::MAX_CATALOG_CONCURRENCY).contains(&self.catalog_concurrency) {
+            return Err(invalid("catalog concurrency must be 1 or 2"));
+        }
+        Ok(())
+    }
+
+    pub fn is_enabled(&self, id: SourceId) -> bool {
+        self.sources.iter().any(|s| s.id == id && s.enabled)
+    }
 }
 
 impl Default for Settings {
-    /// Source defaults follow ARCHITECTURE.md, decisions D2 to D4: undocumented chip-vendor
-    /// endpoints (NVIDIA) start off; the Microsoft Update Catalog and Lenovo start on,
-    /// although both are fragile sources (D4 asks whether Lenovo should start off).
+    /// Source defaults follow ARCHITECTURE.md, decisions D2 to D4 and D24: undocumented
+    /// chip-vendor endpoints (NVIDIA) start off; the Microsoft Update Catalog and Lenovo start
+    /// on, although both are fragile sources; the Driver Store starts on; `Windows.old` and
+    /// chosen folders start off.
     fn default() -> Self {
         let sources = [
             (SourceId::WindowsUpdate, true),
@@ -1630,6 +2076,9 @@ impl Default for Settings {
             (SourceId::Amd, true),
             (SourceId::Intel, true),
             (SourceId::Realtek, true),
+            (SourceId::DriverStore, true),
+            (SourceId::WindowsOld, false),
+            (SourceId::LocalFolder, false),
         ]
         .into_iter()
         .map(|(id, enabled)| SourceSetting { id, enabled })
@@ -1638,6 +2087,7 @@ impl Default for Settings {
             sources,
             privacy_notice_accepted: false,
             default_dry_run: false,
+            catalog_concurrency: 1,
         }
     }
 }
@@ -1653,6 +2103,8 @@ to codes that are never retriable and never offer "install anyway".
 // crates/dm-core/src/error.rs
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+
+use crate::search::StopReason;
 
 /// Stable, machine-readable error codes. The UI switches on these, never on messages.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
@@ -1756,6 +2208,35 @@ pub struct PlatformError {
     pub message: String,
 }
 
+impl PlatformError {
+    /// Win32 `ERROR_CANCELLED`: the work stopped because the caller cancelled it.
+    pub const CANCELLED: u32 = 1223;
+    /// Win32 `ERROR_TIMEOUT`: the work stopped because its time budget ran out.
+    pub const TIMED_OUT: u32 = 1460;
+
+    /// The error a budgeted platform call returns when its `Budget` stops it (D37).
+    pub fn stopped(api: &'static str, reason: StopReason) -> Self {
+        let (code, message) = match reason {
+            StopReason::Cancelled => (Self::CANCELLED, "cancelled"),
+            StopReason::OutOfTime => (Self::TIMED_OUT, "time budget ran out"),
+        };
+        Self {
+            api,
+            code,
+            message: message.to_owned(),
+        }
+    }
+
+    /// `Some` when the call stopped because of its budget, not because it failed.
+    pub fn stop_reason(&self) -> Option<StopReason> {
+        match self.code {
+            Self::CANCELLED => Some(StopReason::Cancelled),
+            Self::TIMED_OUT => Some(StopReason::OutOfTime),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum BlockReason {
     #[error("not an https URL")]
@@ -1777,7 +2258,10 @@ pub enum SourceError {
     Blocked { url: String, reason: BlockReason },
     /// A fragile parser met a page or document it no longer understands.
     #[error("response format changed at {context}: {detail}")]
-    FormatChanged { context: &'static str, detail: String },
+    FormatChanged {
+        context: &'static str,
+        detail: String,
+    },
     #[error("source unavailable: {0}")]
     Unavailable(String),
     #[error(transparent)]
@@ -1788,7 +2272,11 @@ pub enum SourceError {
 #[non_exhaustive]
 pub enum VerifyError {
     #[error("hash mismatch for {file}: expected {expected}, got {actual}")]
-    HashMismatch { file: String, expected: String, actual: String },
+    HashMismatch {
+        file: String,
+        expected: String,
+        actual: String,
+    },
     #[error("invalid signature on {file}: {detail}")]
     SignatureInvalid { file: String, detail: String },
     #[error("signer of {file} is not trusted: {signer}")]
@@ -1834,8 +2322,14 @@ impl From<SourceError> for AppError {
     fn from(e: SourceError) -> Self {
         let code = match &e {
             SourceError::Network(_) => ErrorCode::Network,
-            SourceError::Blocked { reason: BlockReason::NotHttps, .. } => ErrorCode::InsecureUrl,
-            SourceError::Blocked { reason: BlockReason::TooLarge, .. } => ErrorCode::PackageInvalid,
+            SourceError::Blocked {
+                reason: BlockReason::NotHttps,
+                ..
+            } => ErrorCode::InsecureUrl,
+            SourceError::Blocked {
+                reason: BlockReason::TooLarge,
+                ..
+            } => ErrorCode::PackageInvalid,
             SourceError::Blocked { .. } => ErrorCode::HostNotAllowed,
             SourceError::FormatChanged { .. } => ErrorCode::SourceFormatChanged,
             SourceError::Unavailable(_) => ErrorCode::SourceUnavailable,
@@ -1855,7 +2349,8 @@ impl From<VerifyError> for AppError {
             VerifyError::Malformed(_) => ErrorCode::PackageInvalid,
             VerifyError::Platform(_) => ErrorCode::Platform,
         };
-        AppError::new(code, "The package failed verification and was blocked.").with_detail(e.to_string())
+        AppError::new(code, "The package failed verification and was blocked.")
+            .with_detail(e.to_string())
     }
 }
 
@@ -1887,11 +2382,14 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::{
-    candidate::{InstallMethod, LinkKind, PackageRef},
+    candidate::{InstallMethod, LinkKind, NotApplicableReason, OsLabelClass, PackageRef},
     device::Device,
     error::SourceError,
     ids::{DeviceId, SourceId},
     plan::RiskFlag,
+    platform::Budget,
+    rank::DriverRank,
+    search::{SourceCoverage, StopReason},
     signature::SignatureKind,
     system::{Arch, SystemInfo},
     version::{DriverDate, DriverVersion},
@@ -1912,6 +2410,11 @@ pub enum TrustTier {
     FragileScrape,
     /// The app only links to the vendor's official page.
     LinkOnly,
+    /// A package already on this PC (D24). The Driver Store's copy is protected by Windows
+    /// and was trusted when it was staged, but staging accepts vendor signatures too, so
+    /// D8 and every pre-screen still apply. `WindowsOld` and `LocalFolder` content is of
+    /// unknown origin ("from a folder you chose; origin unknown").
+    LocalCopy,
 }
 
 /// Static facts about a source.
@@ -1920,7 +2423,8 @@ pub struct SourceDescriptor {
     pub id: SourceId,
     pub name: &'static str,
     pub tier: TrustTier,
-    /// 1 = Microsoft, 2 = OEM, 3 = chip vendor (the spec's priority order).
+    /// 1 = Microsoft, 2 = OEM, 3 = chip vendor (the spec's priority order), 4 = a copy
+    /// already on this PC (D24).
     pub priority: u8,
     /// What the source receives from this PC, from the per-source table in
     /// ARCHITECTURE.md 9.11.
@@ -1945,7 +2449,16 @@ pub struct SourceInfo {
 #[derive(Debug, Clone, Copy)]
 pub struct SourceQuery<'a> {
     pub system: &'a SystemInfo,
+    /// The devices this source should search, already filtered by the search policy (D31,
+    /// D37 skip list) and in priority order (ARCHITECTURE.md 17). A source works through
+    /// them in this order, so that a budget that runs out leaves the least important ones.
     pub devices: &'a [Device],
+    /// "Search deeper" (D22): go past the ladder's stop rule and query every level and
+    /// partition. Set for a request about one device.
+    pub deeper: bool,
+    /// The source's share of the search budget (D37). The source checks it between
+    /// requests and stops when it says so, keeping what it delivered.
+    pub budget: &'a Budget,
 }
 
 /// A raw result, before the matching engine judges it.
@@ -1971,9 +2484,79 @@ pub struct CandidateDraft {
     pub install_method: InstallMethod,
     /// What the source guarantees before download (Windows Update: WHQL).
     pub expected_signature: SignatureKind,
-    /// Risks the source knows at search time, for example `NotOfferedByWindowsUpdate` from
-    /// the Catalog or `FragileSource` from a fragile source.
+    /// Risks the source knows at search time, for example `NotOfferedByWindowsUpdate` and
+    /// `MadeForOtherMaker` from the Catalog, `BuiltForOlderWindows` from a legacy label, or
+    /// `FragileSource` from a fragile source.
     pub risks: Vec<RiskFlag>,
+    /// The Catalog label class (D22); `None` for other sources.
+    pub os_label_class: Option<OsLabelClass>,
+    /// The source already knows the draft cannot apply (a never-offered label, the details
+    /// gate, a wrong architecture). It is returned anyway, as D30 evidence; the pipeline
+    /// makes it a `NotApplicable` candidate.
+    pub screened_out: Option<NotApplicableReason>,
+    /// The rank Windows itself computed for this device (Driver Store). When set, the
+    /// pipeline's verdict is definitive, not an estimate.
+    pub windows_rank: Option<DriverRank>,
+    /// RFC 3339 UTC time of the data this draft rests on (D39).
+    pub data_as_of: Option<String>,
+}
+
+/// What a source found for one device.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeviceResult {
+    pub device_id: DeviceId,
+    pub drafts: Vec<CandidateDraft>,
+    pub coverage: SourceCoverage,
+}
+
+/// Where a source delivers its results while it searches, device by device, so that the
+/// pipeline can stream `DeviceUpdated` events and keep partial results (D37).
+pub trait SearchSink: Send {
+    /// Called once per device, as soon as the source is done with it. A device the
+    /// source never delivers counts as not reached.
+    fn device_done(&mut self, result: DeviceResult);
+}
+
+/// How a search ended when it did not fail as a whole.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SearchOutcome {
+    /// `Some` when the budget stopped the search before every device was delivered.
+    pub stopped: Option<StopReason>,
+    /// RFC 3339 UTC time of the oldest data used (D39).
+    pub data_as_of: Option<String>,
+    /// What this search saw, for the D39 freshness check.
+    pub freshness: Option<FreshnessRecord>,
+}
+
+/// What the app last saw from one source (D39). Kept with the metadata cache, never sent
+/// to the UI. A source's data "went backwards" when it is older than what the app saw
+/// before: the results are still shown, and `SourceReport::metadata_went_back` warns.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FreshnessRecord {
+    pub source: SourceId,
+    /// RFC 3339 UTC time of the search that saw this.
+    pub checked_at: String,
+    /// A version or timestamp the source publishes for its metadata, when it has one.
+    pub metadata_version: Option<String>,
+    /// The newest driver date in the source's answer for the devices searched.
+    pub newest_driver: Option<DriverDate>,
+}
+
+impl FreshnessRecord {
+    /// This record is older than `previous`, for the same source: its metadata version or
+    /// its newest driver date went down. Absent values never count as going back.
+    pub fn went_back_from(&self, previous: &Self) -> bool {
+        let version_back = match (&self.metadata_version, &previous.metadata_version) {
+            (Some(now), Some(before)) => now < before,
+            _ => false,
+        };
+        let newest_back = match (self.newest_driver, previous.newest_driver) {
+            (Some(now), Some(before)) => now < before,
+            _ => false,
+        };
+        self.source == previous.source && (version_back || newest_back)
+    }
 }
 
 /// An official vendor page a source suggests, for one device or (with `device_id: None`)
@@ -1995,11 +2578,20 @@ pub trait DriverSource: Send + Sync {
     /// Cheap pre-check, e.g. the Dell source applies to Dell systems only.
     fn applies_to(&self, system: &SystemInfo) -> bool;
 
-    /// Network search. Implementations receive an allow-list-enforcing HTTP client at
-    /// construction and must not return packages hosted outside the allow-list. They build
-    /// URLs from device data only with the patterns in ARCHITECTURE.md section 9, and they
-    /// check each value's shape and percent-encode it first.
-    async fn search(&self, query: SourceQuery<'_>) -> Result<Vec<CandidateDraft>, SourceError>;
+    /// Searches the devices of `query` in order and hands each device's drafts and
+    /// coverage to `sink` as soon as it has them. Stops when `query.budget` says so and
+    /// returns `Ok` with `SearchOutcome::stopped` set; devices it delivered keep their
+    /// results. `Err` only when the source failed as a whole.
+    ///
+    /// Network sources receive an allow-list-enforcing HTTP client at construction and must
+    /// not return packages hosted outside the allow-list. They build URLs from device data
+    /// only with the patterns in ARCHITECTURE.md section 9, and they check each value's
+    /// shape and percent-encode it first.
+    async fn search(
+        &self,
+        query: SourceQuery<'_>,
+        sink: &mut dyn SearchSink,
+    ) -> Result<SearchOutcome, SourceError>;
 
     /// Download location (file URL and published hashes; metadata only) for a draft whose
     /// `package` is `None`, looked up by `source_key`. During `search_updates`, right after
@@ -2026,6 +2618,251 @@ pub trait DriverSource: Send + Sync {
 }
 ```
 
+A source searches its devices in the order it gets them and hands each device to the
+`SearchSink` as soon as it is done with it (D37). The pipeline turns each `DeviceResult`
+into a `SearchEvent::DeviceUpdated` at once, so results stream per device, not per
+source. A source that runs out of budget returns `Ok` with `SearchOutcome::stopped` set;
+what it delivered stays. A device it never delivered counts as `CoverageState::NotReached`
+and shows "not checked yet", never "no driver". `CandidateDraft::screened_out` keeps
+drafts a source turned down before download (a never-offered label, the details gate, a
+wrong architecture) as D30 evidence. A `DriverStore` draft carries `windows_rank`: the
+rank Windows itself computed, which makes its verdict definitive.
+
+What a search covered, and why a device has no driver, live in their own module:
+
+```rust
+// crates/dm-core/src/search.rs
+//! What a search covered, per source and per device, and why a device got no driver
+//! (D22 coverage, D30 `NoDriverReason`, D37 "not checked yet"). ARCHITECTURE.md 9.2,
+//! 10.6, 10.8 and 17.
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use crate::ids::{CandidateId, SourceId};
+
+/// Why work stopped before it finished (D37).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum StopReason {
+    /// The user cancelled the search.
+    Cancelled,
+    /// The source's time budget ran out (ARCHITECTURE.md 17).
+    OutOfTime,
+}
+
+/// How far the search got for one device, over all sources planned for it. The device
+/// list shows it next to the badge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum CheckState {
+    /// No search has run since the scan.
+    NotSearched,
+    /// "Not checked yet": a search runs and has not reached this device, or every source
+    /// planned for it stopped before reaching it (D37). Never reported as "no driver".
+    NotCheckedYet,
+    /// Left out of the search by rule: no driver needed (D17, 8.3), a software device, or
+    /// a device that no enabled source covers (D31 policy, D37 skip list).
+    LeftOut,
+    /// At least one planned source did not finish for this device: it failed, ran out of
+    /// budget, or left a capped Catalog list (D22). Answers are "search incomplete".
+    Partial,
+    /// Every planned source finished for this device with complete results.
+    Complete,
+}
+
+impl CheckState {
+    /// Combines the per-source coverage of one device. An empty list means no source was
+    /// planned for it.
+    pub fn from_coverage(coverage: &[SourceCoverage]) -> Self {
+        if coverage.is_empty() {
+            Self::LeftOut
+        } else if coverage
+            .iter()
+            .all(|c| c.state == CoverageState::NotReached)
+        {
+            Self::NotCheckedYet
+        } else if coverage.iter().all(|c| c.state == CoverageState::Complete) {
+            Self::Complete
+        } else {
+            Self::Partial
+        }
+    }
+}
+
+/// How far one source got for one device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum CoverageState {
+    /// Every query for the device answered in full.
+    Complete,
+    /// Answered, but not in full: a Catalog partition is still capped at 1000 rows, the
+    /// details of some rows were not fetched in budget, or a page looked short during an
+    /// incident (D22: treated as unknown, never as "no driver").
+    Partial,
+    /// The source failed for this device (network, format change, platform error).
+    Failed,
+    /// The source stopped (cancel or budget) before it reached this device.
+    NotReached,
+}
+
+/// A rung of the Catalog query ladder (D22, D41).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum IdLevel {
+    /// L1: the device's most specific hardware ID.
+    MostSpecific,
+    /// L2: the same ID without its `REV_` part.
+    WithoutRevision,
+    /// L3: PCI `VEN&DEV`, USB `VID&PID`, or `HDAUDIO\FUNC_01&VEN&DEV`.
+    VendorDevice,
+    /// A print queue's `USBPRINT\` or `WSDPRINT\` ID (D41). Used from Phase 5.
+    PrintQueue,
+}
+
+/// One Catalog search request, or its answer from the parsed-result cache (D22).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct QueryRecord {
+    pub level: IdLevel,
+    /// The ID searched for: a hardware or compatible ID, never an instance ID or a name.
+    pub id: String,
+    /// The quoted OS label added to split a capped list, for example `"Windows 10"`
+    /// (with its quotes). `None` for the plain query.
+    pub partition: Option<String>,
+    /// The total the page reported ("1 - 25 of 1000"); `None` when it showed none.
+    pub reported_total: Option<u32>,
+    /// Rows read from the answer.
+    pub rows: u32,
+    /// The answer reached the 1000-row cap, so rows are missing.
+    pub capped: bool,
+    /// Served from the parsed-result cache, not from the network.
+    pub cached: bool,
+    /// RFC 3339 UTC time the answer was fetched (for a cached answer: when it was cached).
+    pub at: String,
+}
+
+/// What one source covered for one device (D22, D30 coverage record).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SourceCoverage {
+    pub source: SourceId,
+    pub state: CoverageState,
+    /// Raw results for this device before screening: WUA driver entries, Catalog rows,
+    /// Driver Store driver nodes.
+    pub results: u32,
+    /// Catalog queries made for this device; empty for other sources.
+    pub queries: Vec<QueryRecord>,
+    /// RFC 3339 UTC time the source finished with this device.
+    pub checked_at: Option<String>,
+    /// RFC 3339 UTC time of the oldest data used for this device (D39 "data as of").
+    pub data_as_of: Option<String>,
+}
+
+/// Why the app offers no driver for a device (D30). Phase 3 sets R1, a provisional R3,
+/// R9, R11 and R12 (`Unidentified`); Phase 4 sets R2 to R7 and `PackageDefective`; Phase 5
+/// sets R10. The wording never says that only unofficial sites have a driver, and says
+/// plainly that the app does not use unofficial download sites.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum NoDriverReason {
+    /// R1: the driver that ships with Windows is the best one found.
+    InboxIsBest,
+    /// R2: no package has an x64 driver for this device (D26 P1, P3).
+    NoX64Package,
+    /// R3: every package found excludes this Windows version. In Phase 3 provisional: only
+    /// never-offered OS labels were found (D22).
+    OsExcluded,
+    /// R4: the packages use a driver model Windows removed (D26 P5).
+    DriverModelRemoved,
+    /// R5: no package has a signature the app accepts (D8).
+    SignatureNotAccepted,
+    /// R6: the packages are known vulnerable drivers (D27).
+    BlockedVulnerable,
+    /// R7: the packages would not load with memory integrity on (D28).
+    BlockedHvci,
+    /// R8: the organization manages driver updates on this PC (D9).
+    ManagedByPolicy,
+    /// R9: the packages are probably made for another maker's computers. Rests on the
+    /// Catalog's Company field, an [unverified] signal (V-40).
+    OemTargetedOnly,
+    /// R10: the vendor's archive for this device is gone (EOL knowledge file, D36).
+    VendorArchiveGone,
+    /// R11: no official source the app uses has a driver for this device.
+    NoOfficialSource,
+    /// R12: the only package is defective, for example a missing install section (D26 P1).
+    PackageDefective,
+    /// R12: the device cannot be identified: vendor ID 0000 or FFFF, or no hardware IDs.
+    Unidentified,
+}
+
+/// The check that turned a candidate down, for the evidence trail (D30).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum ScreenStep {
+    /// The INF class is `Firmware`, `Extension` or `SoftwareComponent` (D16, 10.2 item 1).
+    InfClass,
+    /// A never-offered Catalog label: pre-Vista, excluded, or a Dynamic Update product (D22).
+    OsLabel,
+    /// The Catalog details gate, P0 (D22, D26).
+    DetailsGate,
+    /// Not built for x64.
+    Architecture,
+    /// Windows Update stopped offering it: possibly withdrawn (D34).
+    PossiblyWithdrawn,
+    /// Built for older Windows and an unflagged candidate passed (D23).
+    OlderWindows,
+    /// Windows would not select it over the installed driver (`Same`, `Older`, `LowerRank`).
+    Rank,
+    /// A package check after download: P1, P3, P5 (Phase 4).
+    Package,
+    /// The catalog signature or policy, 11.2 step 7 (Phase 4).
+    Signature,
+    /// A known vulnerable driver, P4 (Phase 4).
+    Vulnerable,
+    /// Memory integrity, P6 (Phase 4).
+    MemoryIntegrity,
+}
+
+/// One candidate the app found and turned down.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Rejection {
+    pub source: SourceId,
+    /// Set when the candidate is listed in the device's all-candidates view.
+    pub candidate: Option<CandidateId>,
+    pub title: String,
+    pub step: ScreenStep,
+    /// One plain sentence.
+    pub detail: String,
+}
+
+/// The answer for a device that has no offered candidate after a search (D30).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct NoDriverExplanation {
+    pub reason: NoDriverReason,
+    /// Rests on source metadata only; a package check could still change it. Every Phase 3
+    /// answer except R1 is provisional.
+    pub provisional: bool,
+    /// A source did not finish for this device (`CheckState::Partial` or `NotCheckedYet`):
+    /// the UI says "search incomplete" instead of giving a final answer.
+    pub incomplete: bool,
+    /// Every candidate found and the step that turned it down, most important first.
+    pub evidence: Vec<Rejection>,
+}
+```
+
 ## 15. Platform traits
 
 These are the seams for Linux later. `dm-windows` implements all of them.
@@ -2033,14 +2870,20 @@ These are the seams for Linux later. `dm-windows` implements all of them.
 and hands them to `dm-pipeline`, which reaches the platform only through these
 traits and is tested with fakes. `DriverInstaller` and the mutating half of
 `RestorePoints` run only inside the elevated helper. `HelperLauncher` and
-`VendorExtractor` run in the app.
+`VendorExtractor` run in the app. `WindowsUpdateAgent` and `DriverStoreSearch` (Phase 3)
+run in the app too, unprivileged, each on its own dedicated thread, and stop when their
+`Budget` says so (D37). `Budget::stop_reason` takes the time as an argument, so this crate
+never reads the clock.
 
 ```rust
 // crates/dm-core/src/platform.rs
 use std::{
     path::{Path, PathBuf},
-    sync::atomic::AtomicBool,
-    time::Duration,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant},
 };
 
 use crate::{
@@ -2051,10 +2894,48 @@ use crate::{
     ipc::{RestoreStatus, ScanOptions},
     job::{InstallReport, JobEvent},
     rank::DriverRank,
+    search::StopReason,
     signature::SignatureInfo,
     system::SystemInfo,
     version::{DriverDate, DriverVersion},
 };
+
+/// A time budget with a cancel flag, for blocking platform calls and source searches
+/// (D37). Cancellation wins over time.
+#[derive(Debug, Clone)]
+pub struct Budget {
+    /// Set by the caller when the user cancels.
+    pub cancel: Arc<AtomicBool>,
+    /// The call gives up at this moment and keeps what it has.
+    pub deadline: Instant,
+}
+
+impl Budget {
+    pub fn new(cancel: Arc<AtomicBool>, deadline: Instant) -> Self {
+        Self { cancel, deadline }
+    }
+
+    /// Why work must stop at `now`, if it must. Takes the time as an argument, so this
+    /// crate never reads the clock.
+    pub fn stop_reason(&self, now: Instant) -> Option<StopReason> {
+        if self.cancel.load(Ordering::Relaxed) {
+            Some(StopReason::Cancelled)
+        } else if now >= self.deadline {
+            Some(StopReason::OutOfTime)
+        } else {
+            None
+        }
+    }
+
+    /// The same cancel flag with a deadline no later than `deadline`: a part of the work
+    /// (one device, one request) gets a share of the whole budget.
+    pub fn narrowed(&self, deadline: Instant) -> Self {
+        Self {
+            cancel: Arc::clone(&self.cancel),
+            deadline: deadline.min(self.deadline),
+        }
+    }
+}
 
 /// Hardware inventory. Blocking; async callers use `tokio::task::spawn_blocking`.
 pub trait HardwareInventory: Send + Sync {
@@ -2097,10 +2978,131 @@ pub struct OracleMatch {
     pub provider: Option<String>,
 }
 
+/// Where a Windows Update Agent search goes (`IUpdateSearcher::ServerSelection`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WuaServer {
+    /// `ssWindowsUpdate` (2). Returns drivers without registering the Microsoft Update
+    /// service [verified locally, 2026-12-10, ARCHITECTURE.md 3].
+    WindowsUpdate,
+    /// `ssDefault` (0): the server the PC is set up for, such as WSUS on a managed PC (D9).
+    Default,
+}
+
+/// One Windows Update driver search (D34: the app runs two, automatic and optional).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WuaQuery {
+    /// `BrowseOnly=1`: optional updates. `BrowseOnly=0`: the ones Windows Update would
+    /// install by itself.
+    pub optional: bool,
+    pub server: WuaServer,
+}
+
+impl WuaQuery {
+    /// The search criteria string, exactly as `IUpdateSearcher::BeginSearch` gets it.
+    pub fn criteria(&self) -> String {
+        format!(
+            "IsInstalled=0 and Type='Driver' and IsHidden=0 and BrowseOnly={}",
+            u8::from(self.optional)
+        )
+    }
+}
+
+/// One driver entry of one Windows Update driver update: an entry of
+/// `IWindowsDriverUpdate4::WindowsDriverUpdateEntries`, or, when the update has none, the
+/// update's own `IWindowsDriverUpdate` fields. An update that serves several hardware IDs
+/// gives one value per entry, all with the same `update_id`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WuaDriverOffer {
+    /// `IUpdate::Identity.UpdateID`, a lowercase GUID without braces.
+    pub update_id: String,
+    /// `IUpdate::Identity.RevisionNumber`.
+    pub revision: i32,
+    /// `IUpdate::Title`.
+    pub title: String,
+    /// `DriverHardwareID`: the hardware or compatible ID the entry targets.
+    pub hardware_id: String,
+    /// `DriverProvider`.
+    pub provider: Option<String>,
+    /// `DriverManufacturer`.
+    pub manufacturer: Option<String>,
+    /// `DriverModel`.
+    pub model: Option<String>,
+    /// `DriverClass`: the INF class.
+    pub class: Option<String>,
+    /// `DriverVerDate`, date part only. WUA reports no driver version.
+    pub date: Option<DriverDate>,
+    /// `IUpdate::BrowseOnly`: an optional update.
+    pub browse_only: bool,
+}
+
+/// The Windows Update Agent's driver search. Unelevated; never registers a service and
+/// never calls WUA Download or Install (ARCHITECTURE.md 9.2).
+pub trait WindowsUpdateAgent: Send + Sync {
+    /// Blocking. Runs on its own thread with its own COM apartment (D37) and never blocks
+    /// the device list. Uses `IUpdateSearcher::BeginSearch` and, when `budget` stops the
+    /// search, `ISearchJob::RequestAbort`; it then returns `PlatformError::stopped`. Other
+    /// failures carry the HRESULT in `PlatformError::code`. The implementation retries
+    /// `0x80248001` and `0x8024402D` with backoff, within the budget; callers must not retry.
+    fn search_drivers(
+        &self,
+        query: &WuaQuery,
+        budget: &Budget,
+    ) -> Result<Vec<WuaDriverOffer>, PlatformError>;
+}
+
+/// One driver node of a device's compatible-driver list, as Windows ranks it (D24).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoreDriver {
+    /// Full path of the INF Windows read: a published `%windir%\INF\oem<N>.inf` or an
+    /// in-box INF. Stays in the backend; never sent to the UI.
+    pub inf_path: PathBuf,
+    pub inf_section: Option<String>,
+    /// The driver node's description (`SP_DRVINFO_DATA.Description`).
+    pub description: Option<String>,
+    pub provider: Option<String>,
+    pub manufacturer: Option<String>,
+    pub version: Option<DriverVersion>,
+    pub date: Option<DriverDate>,
+    /// `SP_DRVINSTALL_PARAMS.Rank`: Windows' own rank for this device.
+    pub rank: DriverRank,
+    /// The device's own ID the node matched, read from the rank's match type and index
+    /// (`DriverRank::matched_id`); `None` when the match type is undefined.
+    pub matched_id: Option<String>,
+    /// The device uses this driver node now. Listed too: it is a rollback target.
+    pub installed: bool,
+    /// Windows will not use the node (`DNF_BAD_DRIVER`). `DNF_EXCLUDEFROMLIST`
+    /// (`ExcludeFromSelect`) does not count: it only hides a node from manual selection, and
+    /// Windows still installs such nodes automatically.
+    pub excluded: bool,
+    /// The INF's signature, from the same check and cache as the installed drivers
+    /// (ARCHITECTURE.md 8.2); `None` when the check could not run.
+    pub signature: Option<SignatureInfo>,
+}
+
+/// The Driver Store as a source: what Windows itself would choose from the packages
+/// already on this PC (D24, ARCHITECTURE.md 9.12).
+pub trait DriverStoreSearch: Send + Sync {
+    /// Blocking and unprivileged. Builds the device's compatible-driver list from the
+    /// published INFs (`DI_FLAGSEX_SEARCH_PUBLISHED_INFS`) and in-box INFs, and returns it
+    /// best first by the Windows rule (`SelectionKey::preference`). All SetupAPI work runs on
+    /// one dedicated thread, and no `HDEVINFO` is shared between threads (D37). When
+    /// `budget` stops it, a watchdog calls `SetupDiCancelDriverInfoSearch` and the call
+    /// returns `PlatformError::stopped`. Never `DIF_SELECTBESTCOMPATDRV` (10.3).
+    fn compatible_drivers(
+        &self,
+        device: &DeviceId,
+        budget: &Budget,
+    ) -> Result<Vec<StoreDriver>, PlatformError>;
+}
+
 /// Asks Windows itself how it would rank a candidate INF for a device, without installing.
 pub trait RankingOracle: Send + Sync {
     /// `Ok(None)`: the INF does not match the device at all.
-    fn rank(&self, device: &DeviceId, inf_path: &Path) -> Result<Option<OracleMatch>, PlatformError>;
+    fn rank(
+        &self,
+        device: &DeviceId,
+        inf_path: &Path,
+    ) -> Result<Option<OracleMatch>, PlatformError>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2144,16 +3146,22 @@ pub enum RollbackMethod {
 pub trait DriverInstaller: Send + Sync {
     /// Copies an installed third-party package (`oemNN.inf`) out of the driver store and
     /// returns the exported INF path. In-box drivers are not exported: Windows keeps them.
-    fn export_package(&self, published_inf: &str, dest_dir: &Path) -> Result<PathBuf, InstallError>;
+    fn export_package(&self, published_inf: &str, dest_dir: &Path)
+    -> Result<PathBuf, InstallError>;
 
     /// Stages the package, then asks Windows to install it on these devices, with no force
     /// flags: Windows still applies its own ranking. Windows also updates every other present
     /// device the package matches better (`PlanItem::also_affected`). The report lists which
     /// devices use the package afterwards.
-    fn install(&self, inf_path: &Path, devices: &[DeviceId]) -> Result<InstallReport, InstallError>;
+    fn install(&self, inf_path: &Path, devices: &[DeviceId])
+    -> Result<InstallReport, InstallError>;
 
     /// With `RemoveNewPackage`, every device on the package moves; the report lists them all.
-    fn rollback(&self, device: &DeviceId, method: &RollbackMethod) -> Result<InstallReport, InstallError>;
+    fn rollback(
+        &self,
+        device: &DeviceId,
+        method: &RollbackMethod,
+    ) -> Result<InstallReport, InstallError>;
 
     /// Removes a published package from the driver store. With `uninstall`, devices using
     /// it are switched to their next-best driver first. Called only for a package the job
@@ -2201,11 +3209,14 @@ use ts_rs::TS;
 
 use crate::{
     candidate::{DriverCandidate, VendorLink},
-    device::{Device, DeviceStatus},
+    device::{Device, DeviceStatus, DriverWarning},
     error::AppError,
     history::HistoryEntry,
     ids::{CandidateId, DeviceId, HistoryId, JobId, SourceId},
     job::LogLevel,
+    search::{
+        CheckState, NoDriverExplanation, NoDriverReason, QueryRecord, SourceCoverage, StopReason,
+    },
     system::SystemInfo,
 };
 
@@ -2224,8 +3235,17 @@ pub struct ScanOptions {
 pub struct DeviceView {
     pub device: Device,
     pub status: DeviceStatus,
-    /// The best offered candidate (ARCHITECTURE.md 10.5); never a to-be-confirmed one.
-    /// It can be a `WindowsUpdateOnly` offer, which is not installable and gets no checkbox.
+    /// How far the latest search got for this device (D37); `NotSearched` before any.
+    pub check: CheckState,
+    /// Why no driver is offered (D30), once a search found none for a device that is
+    /// missing its driver or runs on a driver that ships with Windows. The device detail
+    /// has the evidence (`DeviceDetail::no_driver`).
+    pub no_driver_reason: Option<NoDriverReason>,
+    /// Risks of the driver already installed (D29). Computed at scan time.
+    pub driver_warnings: Vec<DriverWarning>,
+    /// The best offered candidate (ARCHITECTURE.md 10.5, `DriverCandidate::can_be_best`);
+    /// never a to-be-confirmed one. It can be a `WindowsUpdateOnly` offer, which is not
+    /// installable and gets no checkbox.
     pub best_candidate: Option<CandidateId>,
     /// `best_candidate` is set and that candidate `is_installable()`. The device list shows
     /// a checkbox, which selects `best_candidate`, only when this is true. The backend
@@ -2257,6 +3277,10 @@ pub struct SearchRequest {
     pub devices: Option<Vec<DeviceId>>,
     /// `None` = every enabled source.
     pub sources: Option<Vec<SourceId>>,
+    /// "Search deeper" (D22, D31): every Catalog ID level and OS partition, past the
+    /// ladder's stop rule, and the per-device Catalog lookup for a device on a generic
+    /// driver. The device detail sends it for that one device.
+    pub search_deeper: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -2274,9 +3298,33 @@ pub enum SourceOutcome {
 pub struct SourceReport {
     pub source: SourceId,
     pub outcome: SourceOutcome,
+    /// Candidates kept after screening, `NotApplicable` ones included.
     pub candidates: u32,
     #[ts(type = "number")]
     pub elapsed_ms: u64,
+    /// RFC 3339 UTC.
+    pub started_at: String,
+    /// RFC 3339 UTC.
+    pub finished_at: String,
+    /// Set when cancel or the source's time budget stopped it early (D37).
+    pub stopped: Option<StopReason>,
+    /// Devices the source was asked to search, after the search policy (D31, D37).
+    pub devices_planned: u32,
+    /// Per-device coverage counts (`CoverageState`); devices never delivered count as not
+    /// reached. The four add up to `devices_planned`.
+    pub devices_complete: u32,
+    pub devices_partial: u32,
+    pub devices_failed: u32,
+    pub devices_not_reached: u32,
+    /// Raw results before screening: WUA driver entries, Catalog rows, Driver Store nodes.
+    pub results: u32,
+    /// Every Catalog query of this search, in order (D22); empty for other sources.
+    pub queries: Vec<QueryRecord>,
+    /// RFC 3339 UTC time of the oldest data used (D39 "data as of").
+    pub data_as_of: Option<String>,
+    /// The source's data is older than what the app saw before (D39,
+    /// `FreshnessRecord::went_back_from`). Results are shown, with this warning.
+    pub metadata_went_back: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -2285,13 +3333,19 @@ pub struct SourceReport {
 pub struct DeviceUpdate {
     pub device_id: DeviceId,
     pub status: DeviceStatus,
+    /// Same rule as `DeviceView::check`.
+    pub check: CheckState,
+    /// Same rule as `DeviceView::no_driver_reason`.
+    pub no_driver_reason: Option<NoDriverReason>,
     /// Same rule as `DeviceView::best_candidate`.
     pub best_candidate: Option<CandidateId>,
     /// Same rule as `DeviceView::best_candidate_installable`.
     pub best_candidate_installable: bool,
 }
 
-/// Streamed over a Tauri `Channel<SearchEvent>` during `search_updates`.
+/// Streamed over a Tauri `Channel<SearchEvent>` during `search_updates`. `DeviceUpdated`
+/// comes per device as soon as a source is done with it, not after the whole source
+/// (D37); a device can get several, one per source.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", content = "data", rename_all = "camelCase")]
 #[ts(export)]
@@ -2314,8 +3368,16 @@ pub struct SearchSummary {
 #[ts(export)]
 pub struct DeviceDetail {
     pub view: DeviceView,
+    /// Every candidate of the latest search, the all-candidates view included
+    /// (`DriverCandidate::hidden_by_default`).
     pub candidates: Vec<DriverCandidate>,
     pub history: Vec<HistoryEntry>,
+    /// What each source covered for this device in the latest search (D22, D30); empty
+    /// before any search.
+    pub coverage: Vec<SourceCoverage>,
+    /// Set together with `DeviceView::no_driver_reason`: the reason, its evidence and
+    /// whether the search was complete (D30).
+    pub no_driver: Option<NoDriverExplanation>,
 }
 
 /// An install plan (`dry_run: false`) accepts only candidates that
@@ -2591,8 +3653,13 @@ pub struct HelperResult {
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum ToHelper {
     /// `nonce` is the value the app passed on the helper's command line.
-    Hello { protocol: u32, nonce: String },
-    Job { job: HelperJob },
+    Hello {
+        protocol: u32,
+        nonce: String,
+    },
+    Job {
+        job: HelperJob,
+    },
     /// Stop before the next irreversible step. Refused once a vendor installer has started.
     Cancel,
 }
@@ -2609,7 +3676,8 @@ pub enum FromHelper {
 
 ## 18. Tauri command API
 
-There are 18 commands. All are `pub async fn` in `src-tauri/src/commands.rs`
+There are 24 commands. All are `pub async fn` in `src-tauri/src/commands.rs`
+(the six assistant commands are in `src-tauri/src/assistant.rs`)
 (Tauri needs `pub` for commands outside `lib.rs`), take `State<'_, AppState>`
 (omitted below), and return `Result<T, AppError>`. Bodies arrive in the phase
 named in the last column. Argument names are snake_case in Rust and camelCase
@@ -2632,14 +3700,31 @@ in JS (Tauri converts them).
 | `get_restore_status` | none | `RestoreStatus` | none | 4 |
 | `get_settings` | none | `Settings` | none | 3 |
 | `set_settings` | `settings: Settings` | `Settings` | writes `%LOCALAPPDATA%\DriverManager\settings.json` | 3 |
+| `get_language` | none | `Language` | none (the user's choice, or with `Settings.language` null, Turkish when Windows' display language is Turkish and English otherwise) | 7 |
 | `get_allowlist` | none | `Vec<AllowedHost>` | none (read-only view) | 3 |
 | `open_link` | `link_id: LinkId` | `()` | opens an allow-listed vendor page, looked up in backend state, in the default browser | 3 |
 | `open_logs_folder` | none | `()` | opens Explorer | 5 |
+| `get_assistant_status` | none | `AssistantStatus` | none | 6 |
+| `set_assistant_key` | `key: String` | `AssistantStatus` | stores the key in Credential Manager (`DriverManager/AnthropicApiKey`); never echoed | 6 |
+| `clear_assistant_key` | none | `AssistantStatus` | removes the stored key | 6 |
+| `assistant_send` | `request: AssistantRequest`, `on_event: Channel<AssistantEvent>` | `()` | HTTPS requests to `api.anthropic.com` (allow-list purpose `assistant`), billed to the user's key | 6 |
+| `assistant_cancel` | none | `()` | stops the reply being written | 6 |
+| `assistant_reset` | none | `AssistantStatus` | clears the in-memory conversation | 6 |
 
 Rules the table does not show:
 
 - `search_updates` fails with `InvalidInput` until `Settings::privacy_notice_accepted`
   is true (D14).
+- `search_updates` streams `SearchEvent::DeviceUpdated` per device as each source is
+  done with it (D37), so a device can get several. `SearchRequest::search_deeper` is
+  set by the device detail's "Search deeper" button, for one device (D22, D31).
+  Local sources (`SourceId::is_local`) send nothing anywhere and run even when the
+  network is off.
+- `set_settings` refuses settings that fail `Settings::validate` with `InvalidInput`:
+  one entry per `SourceId`, and `catalog_concurrency` 1 or 2. It refuses a change of
+  the resolved language with `Busy` while a search or a job runs. When the language
+  changes, the stored search results are dropped (their texts are in the old language):
+  devices read as not searched until the next search.
 - `plan_install` follows the `PlanRequest` rule: an install plan accepts only
   candidates that `is_installable()`; a dry-run plan accepts candidates that
   `is_installable()` or `is_checkable()`; anything else fails with
@@ -2673,6 +3758,7 @@ Rust signatures (the bodies land in the phases above):
 #[tauri::command] pub async fn get_restore_status(state: State<'_, AppState>) -> Result<RestoreStatus, AppError>;
 #[tauri::command] pub async fn get_settings(state: State<'_, AppState>) -> Result<Settings, AppError>;
 #[tauri::command] pub async fn set_settings(state: State<'_, AppState>, settings: Settings) -> Result<Settings, AppError>;
+#[tauri::command] pub async fn get_language(state: State<'_, AppState>) -> Result<Language, AppError>;
 #[tauri::command] pub async fn get_allowlist(state: State<'_, AppState>) -> Result<Vec<AllowedHost>, AppError>;
 #[tauri::command] pub async fn open_link(state: State<'_, AppState>, link_id: LinkId) -> Result<(), AppError>;
 #[tauri::command] pub async fn open_logs_folder(state: State<'_, AppState>) -> Result<(), AppError>;
@@ -2700,6 +3786,7 @@ tauri::Builder::default()
         commands::get_restore_status,
         commands::get_settings,
         commands::set_settings,
+        commands::get_language,
         commands::get_allowlist,
         commands::open_link,
         commands::open_logs_folder,
@@ -2793,29 +3880,56 @@ export const api = {
   getRestoreStatus: () => invoke<RestoreStatus>("get_restore_status"),
   getSettings: () => invoke<Settings>("get_settings"),
   setSettings: (settings: Settings) => invoke<Settings>("set_settings", { settings }),
+  getLanguage: () => invoke<Language>("get_language"),
   getAllowlist: () => invoke<AllowedHost[]>("get_allowlist"),
   openLink: (linkId: LinkId) => invoke<void>("open_link", { linkId }),
   openLogsFolder: () => invoke<void>("open_logs_folder"),
 } as const;
 ```
 
+## 18a. Assistant (D45)
+
+Types in `dm-core::assistant` (ARCHITECTURE.md 25): `AssistantSettings`
+(`Settings.assistant`, `#[serde(default)]`: `enabled` false, `web_research` true),
+`AssistantStatus`, `AssistantRequest` (`message`, optional `device_id`),
+`AssistantEvent` (tagged `kind`/`data`: `started`, `text`, `progress`, `toolUsed`,
+`webSearch`, `sources`, `suggestion`, `modelSwitched`, then exactly one of
+`finished {stop, usage}` or `failed(AppError)`), `AssistantSuggestion`,
+`SuggestionKind`, `AssistantStop`, `AssistantUsage`, `WebSource`. Constants:
+`ASSISTANT_MODEL` (`claude-opus-5-5`), `API_KEY_SECRET`, `MAX_MESSAGE_CHARS` (8000).
+
+Other additions: `HostPurpose::Assistant`; `platform::SecretStore` (`get`, `set`,
+`delete`; Windows Credential Manager in `dm-windows::credentials`).
+
+Rules:
+
+- `assistant_send` fails with `InvalidInput` when the assistant is off, no key is
+  stored, or the message is empty or longer than 8000 characters; with `Busy` while
+  a reply runs. `assistant_reset` is `Busy` while a reply runs.
+- `set_assistant_key` trims the key and refuses empty keys, keys over 512
+  characters, and whitespace, control or non-ASCII characters inside it.
+- A refused, cancelled or failed message is removed from the conversation.
+- A suggestion carries real `CandidateId`s; the UI sends them to `plan_install`
+  like the user's own selection. The assistant never calls a planning or job command.
+
 ## 19. Contract tests (Phase 2, first commit)
 
 ```rust
 // crates/dm-core/tests/contracts.rs
 use dm_core::{
-    candidate::{DriverCandidate, InstallMethod, PackageRef, Verdict},
-    device::ProblemCode,
+    candidate::{DriverCandidate, InstallMethod, OsLabelClass, PackageRef, Verdict},
+    device::{DriverWarning, InboxKind, ProblemCode},
     error::{AppError, ErrorCode},
     helper_proto::ToHelper,
     ids::{CandidateId, DeviceId, JobId, SourceId},
-    ipc::SearchEvent,
+    ipc::{DeviceUpdate, SearchEvent, SearchRequest},
     job::{DryRunReport, ItemOutcome, JobEvent, JobStage, JobStarted, StageEvent},
-    rank::{verdict, DriverRank, MatchType, SelectionKey},
+    rank::{DriverRank, MatchType, SelectionKey, verdict},
+    search::{CheckState, IdLevel, NoDriverReason, QueryRecord, StopReason},
     settings::Settings,
     signature::{SignatureInfo, SignatureKind},
     source::TrustTier,
-    system::{FormFactor, UpdatePolicy},
+    system::{FormFactor, MemoryIntegrity, UpdatePolicy},
     version::{DriverDate, DriverVersion},
 };
 
@@ -2838,7 +3952,10 @@ fn rank_fields_decode() {
 
     let hardware_ids = vec!["PCI\\VEN_8086&DEV_15F3".to_string()];
     let compatible_ids: Vec<String> = (0..6).map(|i| format!("COMPAT{i}")).collect();
-    assert_eq!(rank.matched_id(&hardware_ids, &compatible_ids), Some("COMPAT5"));
+    assert_eq!(
+        rank.matched_id(&hardware_ids, &compatible_ids),
+        Some("COMPAT5")
+    );
 }
 
 #[test]
@@ -2851,11 +3968,23 @@ fn verdict_follows_the_windows_selection_rule() {
     assert_eq!(verdict(Some(&oem), &generic), Verdict::LowerRank);
 
     let installed = key(0x00FF_0000, (2023, 5, 1), "1.0.0.0");
-    assert_eq!(verdict(Some(&installed), &key(0x00FF_0000, (2024, 1, 1), "1.0.0.0")), Verdict::Newer);
-    assert_eq!(verdict(Some(&installed), &key(0x00FF_0000, (2023, 5, 1), "1.0.0.1")), Verdict::Newer);
-    assert_eq!(verdict(Some(&installed), &key(0x00FF_0000, (2023, 5, 1), "1.0.0.0")), Verdict::Same);
+    assert_eq!(
+        verdict(Some(&installed), &key(0x00FF_0000, (2024, 1, 1), "1.0.0.0")),
+        Verdict::Newer
+    );
+    assert_eq!(
+        verdict(Some(&installed), &key(0x00FF_0000, (2023, 5, 1), "1.0.0.1")),
+        Verdict::Newer
+    );
+    assert_eq!(
+        verdict(Some(&installed), &key(0x00FF_0000, (2023, 5, 1), "1.0.0.0")),
+        Verdict::Same
+    );
     // A higher version does not beat a newer date.
-    assert_eq!(verdict(Some(&installed), &key(0x00FF_0000, (2022, 1, 1), "9.0.0.0")), Verdict::Older);
+    assert_eq!(
+        verdict(Some(&installed), &key(0x00FF_0000, (2022, 1, 1), "9.0.0.0")),
+        Verdict::Older
+    );
     assert_eq!(verdict(None, &installed), Verdict::FillsMissing);
 }
 
@@ -2894,11 +4023,18 @@ fn windows_update_only_candidates_are_never_installable() {
         verdict: Verdict::FillsMissing,
         risks: vec![],
         reasons: vec![],
+        not_applicable: None,
+        os_label_class: None,
+        hidden_by_default: false,
+        data_as_of: None,
     };
     assert!(offered.verdict.is_offer());
     assert!(!offered.is_installable());
 
-    let downloadable = DriverCandidate { install_method: InstallMethod::InfPackage, ..offered };
+    let downloadable = DriverCandidate {
+        install_method: InstallMethod::InfPackage,
+        ..offered
+    };
     assert!(downloadable.is_installable());
 }
 
@@ -2925,12 +4061,22 @@ fn only_candidates_a_dry_run_can_confirm_are_checkable() {
         verdict: Verdict::NeedsPackage,
         risks: vec![],
         reasons: vec![],
+        not_applicable: None,
+        os_label_class: None,
+        hidden_by_default: false,
+        data_as_of: None,
     };
     assert!(pending.is_checkable());
     assert!(!pending.is_installable());
     // No INF to rank, or nothing to download.
-    for method in [InstallMethod::VendorInstaller, InstallMethod::WindowsUpdateOnly] {
-        let candidate = DriverCandidate { install_method: method, ..pending.clone() };
+    for method in [
+        InstallMethod::VendorInstaller,
+        InstallMethod::WindowsUpdateOnly,
+    ] {
+        let candidate = DriverCandidate {
+            install_method: method,
+            ..pending.clone()
+        };
         assert!(!candidate.is_checkable(), "{method:?}");
     }
 }
@@ -2938,7 +4084,15 @@ fn only_candidates_a_dry_run_can_confirm_are_checkable() {
 #[test]
 fn package_file_names_are_checked() {
     assert!(PackageRef::is_valid_file_name("sp12345.exe"));
-    for bad in ["..\\x.exe", "C:\\x.exe", "a.exe:s", "CON.cab", "com1", "", "x/y.cab"] {
+    for bad in [
+        "..\\x.exe",
+        "C:\\x.exe",
+        "a.exe:s",
+        "CON.cab",
+        "com1",
+        "",
+        "x/y.cab",
+    ] {
         assert!(!PackageRef::is_valid_file_name(bad), "{bad}");
     }
 }
@@ -2957,10 +4111,21 @@ fn problem_codes_and_form_factor() {
 fn settings_defaults_are_conservative() {
     let settings = Settings::default();
     assert!(!settings.privacy_notice_accepted);
-    let nvidia = settings.sources.iter().find(|s| s.id == SourceId::Nvidia).unwrap();
+    let nvidia = settings
+        .sources
+        .iter()
+        .find(|s| s.id == SourceId::Nvidia)
+        .unwrap();
     assert!(!nvidia.enabled);
-    // One entry per `SourceId`; the link-out sources start on.
-    assert_eq!(settings.sources.len(), 13);
+    // One entry per `SourceId`; the link-out sources and the Driver Store start on, the
+    // other local sources off (D24), and the Catalog gets one request at a time (D22).
+    assert_eq!(settings.sources.len(), SourceId::ALL.len());
+    assert!(settings.validate().is_ok());
+    assert_eq!(settings.catalog_concurrency, 1);
+    assert!(settings.is_enabled(SourceId::DriverStore));
+    assert!(
+        !settings.is_enabled(SourceId::WindowsOld) && !settings.is_enabled(SourceId::LocalFolder)
+    );
     for id in [SourceId::Acer, SourceId::Msi, SourceId::Surface] {
         assert!(settings.sources.iter().any(|s| s.id == id && s.enabled));
     }
@@ -2973,7 +4138,10 @@ fn driver_version_orders_numerically() {
     let a: DriverVersion = "31.0.15.5222".parse().unwrap();
     let b: DriverVersion = "31.0.15.10000".parse().unwrap();
     assert!(b > a);
-    assert_eq!("1.2".parse::<DriverVersion>().unwrap(), DriverVersion([1, 2, 0, 0]));
+    assert_eq!(
+        "1.2".parse::<DriverVersion>().unwrap(),
+        DriverVersion([1, 2, 0, 0])
+    );
     assert!("1.2.3.4.5".parse::<DriverVersion>().is_err());
     assert!("70000.0.0.0".parse::<DriverVersion>().is_err());
     assert!("".parse::<DriverVersion>().is_err());
@@ -2981,10 +4149,16 @@ fn driver_version_orders_numerically() {
 
 #[test]
 fn inf_dates_parse_and_validate() {
-    assert_eq!(DriverDate::from_inf("03/01/2024").unwrap(), DriverDate::new(2024, 3, 1).unwrap());
+    assert_eq!(
+        DriverDate::from_inf("03/01/2024").unwrap(),
+        DriverDate::new(2024, 3, 1).unwrap()
+    );
     assert!(DriverDate::from_inf("02/30/2024").is_err());
     assert!(DriverDate::from_inf("13/01/2024").is_err());
-    assert_eq!(DriverDate::new(2024, 2, 29).unwrap().to_string(), "2024-02-29");
+    assert_eq!(
+        DriverDate::new(2024, 2, 29).unwrap().to_string(),
+        "2024-02-29"
+    );
     assert!(DriverDate::new(2023, 2, 29).is_none());
 }
 
@@ -2994,12 +4168,24 @@ fn wire_format_is_stable() {
     assert_eq!(serde_json::to_string(&v).unwrap(), "\"1.2.3.4\"");
 
     // Newtype structs travel as their inner value.
-    assert_eq!(serde_json::to_string(&DeviceId::from("a")).unwrap(), "\"a\"");
+    assert_eq!(
+        serde_json::to_string(&DeviceId::from("a")).unwrap(),
+        "\"a\""
+    );
     assert_eq!(serde_json::to_string(&DriverRank(5)).unwrap(), "5");
-    assert_eq!(serde_json::to_string(&ProblemCode::FAILED_INSTALL).unwrap(), "28");
-    assert_eq!(serde_json::to_string(&SourceId::Surface).unwrap(), "\"surface\"");
+    assert_eq!(
+        serde_json::to_string(&ProblemCode::FAILED_INSTALL).unwrap(),
+        "28"
+    );
+    assert_eq!(
+        serde_json::to_string(&SourceId::Surface).unwrap(),
+        "\"surface\""
+    );
 
-    let err = AppError::new(ErrorCode::HashMismatch, "Package hash differs from the published hash.");
+    let err = AppError::new(
+        ErrorCode::HashMismatch,
+        "Package hash differs from the published hash.",
+    );
     let json = serde_json::to_value(&err).unwrap();
     assert_eq!(json["code"], "hashMismatch");
     assert_eq!(json["retriable"], false);
@@ -3010,13 +4196,19 @@ fn wire_format_is_stable() {
         r#"{"kind":"sourceStarted","data":"windows-update"}"#
     );
 
-    let started = JobEvent::Started(JobStarted { job_id: JobId::from("j"), dry_run: false });
+    let started = JobEvent::Started(JobStarted {
+        job_id: JobId::from("j"),
+        dry_run: false,
+    });
     assert_eq!(
         serde_json::to_string(&started).unwrap(),
         r#"{"kind":"started","data":{"jobId":"j","dryRun":false}}"#
     );
 
-    let job = JobEvent::Stage(StageEvent { item: Some(0), stage: JobStage::Verifying });
+    let job = JobEvent::Stage(StageEvent {
+        item: Some(0),
+        stage: JobStage::Verifying,
+    });
     assert_eq!(
         serde_json::to_string(&job).unwrap(),
         r#"{"kind":"stage","data":{"item":0,"stage":"verifying"}}"#
@@ -3054,11 +4246,117 @@ fn wire_format_is_stable() {
     };
     assert_eq!(outcome, ItemOutcome::WouldInstall(report));
 
-    assert_eq!(serde_json::to_string(&ToHelper::Cancel).unwrap(), r#"{"type":"cancel"}"#);
-    let hello = ToHelper::Hello { protocol: 1, nonce: "n".into() };
+    assert_eq!(
+        serde_json::to_string(&ToHelper::Cancel).unwrap(),
+        r#"{"type":"cancel"}"#
+    );
+    let hello = ToHelper::Hello {
+        protocol: 1,
+        nonce: "n".into(),
+    };
     assert_eq!(
         serde_json::to_string(&hello).unwrap(),
         r#"{"type":"hello","protocol":1,"nonce":"n"}"#
     );
+}
+
+#[test]
+fn phase3_wire_format_is_stable() {
+    assert_eq!(
+        serde_json::to_string(&SourceId::DriverStore).unwrap(),
+        r#""driver-store""#
+    );
+    assert_eq!(
+        serde_json::to_string(&SourceId::WindowsOld).unwrap(),
+        r#""windows-old""#
+    );
+    assert_eq!(
+        serde_json::to_string(&SourceId::LocalFolder).unwrap(),
+        r#""local-folder""#
+    );
+    assert_eq!(
+        serde_json::to_string(&InboxKind::BasicDisplay).unwrap(),
+        r#""basicDisplay""#
+    );
+    assert_eq!(
+        serde_json::to_string(&InboxKind::DeviceSpecific).unwrap(),
+        r#""deviceSpecific""#
+    );
+    assert_eq!(
+        serde_json::to_string(&MemoryIntegrity::NotRunning).unwrap(),
+        r#""notRunning""#
+    );
+    assert_eq!(
+        serde_json::to_string(&OsLabelClass::Legacy81).unwrap(),
+        r#""legacy81""#
+    );
+    assert_eq!(
+        serde_json::to_string(&OsLabelClass::PreVista).unwrap(),
+        r#""preVista""#
+    );
+    assert_eq!(
+        serde_json::to_string(&TrustTier::LocalCopy).unwrap(),
+        r#""localCopy""#
+    );
+    assert_eq!(
+        serde_json::to_string(&InstallMethod::LocalPackage).unwrap(),
+        r#""localPackage""#
+    );
+    assert_eq!(
+        serde_json::to_string(&DriverWarning::DriverPolicy2026).unwrap(),
+        r#""driverPolicy2026""#
+    );
+
+    let update = DeviceUpdate {
+        device_id: DeviceId::from("d"),
+        status: dm_core::device::DeviceStatus::Unknown,
+        check: CheckState::NotCheckedYet,
+        no_driver_reason: Some(NoDriverReason::InboxIsBest),
+        best_candidate: None,
+        best_candidate_installable: false,
+    };
+    assert_eq!(
+        serde_json::to_value(SearchEvent::DeviceUpdated(update)).unwrap(),
+        serde_json::json!({
+            "kind": "deviceUpdated",
+            "data": {
+                "deviceId": "d",
+                "status": "unknown",
+                "check": "notCheckedYet",
+                "noDriverReason": "inboxIsBest",
+                "bestCandidate": null,
+                "bestCandidateInstallable": false
+            }
+        })
+    );
+
+    let query = QueryRecord {
+        level: IdLevel::WithoutRevision,
+        id: r"PCI\VEN_10EC&DEV_8168&SUBSYS_11111111".into(),
+        partition: Some(r#""Windows 10""#.into()),
+        reported_total: Some(1000),
+        rows: 25,
+        capped: true,
+        cached: false,
+        at: "2026-12-10T10:00:00Z".into(),
+    };
+    let value = serde_json::to_value(&query).unwrap();
+    assert_eq!(value["level"], "withoutRevision");
+    assert_eq!(value["reportedTotal"], 1000);
+    assert_eq!(value["partition"], r#""Windows 10""#);
+
+    assert_eq!(
+        serde_json::to_string(&StopReason::OutOfTime).unwrap(),
+        r#""outOfTime""#
+    );
+    let request: SearchRequest = serde_json::from_value(serde_json::json!({
+        "devices": null,
+        "sources": ["driver-store"],
+        "searchDeeper": true
+    }))
+    .unwrap();
+    assert_eq!(request.sources, Some(vec![SourceId::DriverStore]));
+    assert!(request.search_deeper);
+    assert!(!SearchRequest::default().search_deeper);
 }
 ```

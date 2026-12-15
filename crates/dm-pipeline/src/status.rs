@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 
 use dm_core::{
-    device::{Device, DeviceStatus, ProblemCode},
+    device::{Device, DeviceStatus, InboxKind, ProblemCode},
     ids::DeviceId,
 };
 
@@ -76,18 +76,23 @@ pub fn needs_no_driver(device: &Device, touchpads: &Touchpads) -> bool {
         class.eq_ignore_ascii_case("Keyboard") || class.eq_ignore_ascii_case("Mouse");
     keyboard_or_mouse
         && device.state.problem.is_none()
-        && device.driver.as_ref().is_some_and(|d| d.inbox)
+        && device.driver.as_ref().is_some_and(|d| d.inbox.is_some())
         && !touchpads.contains(device)
 }
 
-/// Device Manager reports code 1, 18 or 28, or no driver is installed and the device does
-/// not run without one.
+/// Device Manager reports code 1, 18 or 28, no driver is installed and the device does
+/// not run without one, or the device runs on Microsoft Basic Display (D31: limited
+/// resolution and no acceleration).
 pub fn has_missing_driver(device: &Device) -> bool {
     device
         .state
         .problem
         .is_some_and(ProblemCode::means_missing_driver)
         || (device.driver.is_none() && !runs_without_driver(device))
+        || device
+            .driver
+            .as_ref()
+            .is_some_and(|d| d.inbox == Some(InboxKind::BasicDisplay))
 }
 
 /// The badge before any search: `NoDriverNeeded`, then `MissingDriver`, else `Unknown`
@@ -147,8 +152,16 @@ pub(crate) mod tests {
             matching_device_id: None,
             rank: None,
             signature: None,
-            inbox: !inf.to_ascii_lowercase().starts_with("oem"),
+            inbox: None,
         });
+        set_inbox(d, false)
+    }
+
+    /// Classifies the driver as the inventory does (D31), with Windows' generic flag.
+    pub(crate) fn set_inbox(mut d: Device, generic: bool) -> Device {
+        if let Some(driver) = d.driver.as_mut() {
+            driver.inbox = InboxKind::classify(driver, &d.hardware_ids, &d.compatible_ids, generic);
+        }
         d
     }
 
@@ -226,6 +239,30 @@ pub(crate) mod tests {
             let d = with_problem(with_driver(device("x", "Net"), "oem1.inf"), code);
             assert_eq!(status(&d), DeviceStatus::Unknown, "code {code}");
         }
+    }
+
+    #[test]
+    fn basic_display_counts_as_a_missing_driver() {
+        let mut gpu = with_driver(device("gpu", "Display"), "display.inf");
+        assert_eq!(
+            gpu.driver.as_ref().and_then(|d| d.inbox),
+            Some(InboxKind::BasicDisplay)
+        );
+        assert_eq!(status(&gpu), DeviceStatus::MissingDriver);
+        // A device-specific in-box display driver is not.
+        gpu.driver.as_mut().unwrap().inf_name = "c_display_intel.inf".into();
+        let gpu = set_inbox(gpu, false);
+        assert_eq!(status(&gpu), DeviceStatus::Unknown);
+    }
+
+    #[test]
+    fn generic_inbox_keyboards_need_no_driver_too() {
+        let kbd = set_inbox(with_driver(device("kbd", "Keyboard"), "keyboard.inf"), true);
+        assert_eq!(
+            kbd.driver.as_ref().and_then(|d| d.inbox),
+            Some(InboxKind::Generic)
+        );
+        assert_eq!(status(&kbd), DeviceStatus::NoDriverNeeded);
     }
 
     #[test]

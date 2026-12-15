@@ -18,7 +18,7 @@ use windows::{
     core::{BOOL, s, w},
 };
 
-use crate::{policy, reg, smbios};
+use crate::{hvci, policy, reg, smbios};
 
 const BIOS_KEY: &str = r"HARDWARE\DESCRIPTION\System\BIOS";
 const CURRENT_VERSION_KEY: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
@@ -50,6 +50,7 @@ pub(crate) fn read() -> SystemInfo {
 
     let os = os_info();
     let policy = policy::read();
+    let memory_integrity = hvci::read();
     let managed = policy.is_managed();
     let read_only = os.native_arch != Arch::X64;
     let info = SystemInfo {
@@ -69,6 +70,7 @@ pub(crate) fn read() -> SystemInfo {
         chassis_type,
         os,
         policy,
+        memory_integrity,
         managed,
         read_only,
     };
@@ -78,6 +80,7 @@ pub(crate) fn read() -> SystemInfo {
         os_build = info.os.build,
         native_arch = ?info.os.native_arch,
         managed = info.managed,
+        memory_integrity = ?info.memory_integrity,
         read_only = info.read_only,
         "system identity read"
     );
@@ -267,9 +270,29 @@ fn process_arch() -> Arch {
     }
 }
 
+/// `true` when the current user's Windows display language is Turkish (any region). The app
+/// uses it for the "Follow Windows" language setting.
+pub fn windows_ui_is_turkish() -> bool {
+    // SAFETY: GetUserDefaultUILanguage takes no arguments and only returns a LANGID.
+    is_turkish_langid(unsafe { windows::Win32::Globalization::GetUserDefaultUILanguage() })
+}
+
+/// A LANGID whose primary language (its low 10 bits) is `LANG_TURKISH`, 0x1F.
+fn is_turkish_langid(langid: u16) -> bool {
+    langid & 0x3FF == 0x1F
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn turkish_is_the_primary_language_id_0x1f() {
+        assert!(is_turkish_langid(0x041F));
+        assert!(!is_turkish_langid(0x0409));
+        assert!(!is_turkish_langid(0x0809));
+        assert!(!is_turkish_langid(0x0407));
+    }
 
     #[test]
     fn product_name_follows_the_build() {

@@ -31,14 +31,17 @@ export function StatusDescriptions() {
   );
 }
 
-/** Text and icon on a tinted pill. The neutral "Unknown" badge is deliberately quiet. */
-export function StatusBadge({ status }: { status: DeviceStatus }) {
+/**
+ * Text and icon on a tinted pill. The neutral "Unknown" badge is deliberately quiet. `label`
+ * replaces the status's own words where the detail has room for more (`statusLabel`).
+ */
+export function StatusBadge({ status, label }: { status: DeviceStatus; label?: string }) {
   const meta = STATUS_META[status];
   const Icon = ICONS[status];
   return (
     <span className={`badge tone-${meta.tone}`} title={meta.description ?? undefined}>
       <Icon size={14} />
-      {meta.label}
+      {label ?? meta.label}
     </span>
   );
 }

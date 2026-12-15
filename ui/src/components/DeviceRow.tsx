@@ -2,9 +2,12 @@ import { memo, useCallback } from "react";
 import type { DeviceId } from "../bindings/DeviceId";
 import type { DeviceView } from "../bindings/DeviceView";
 import type { InstalledDriver } from "../bindings/InstalledDriver";
+import { tr } from "../i18n";
 import { deviceConditions } from "../lib/conditions";
 import { displayName, splitNameSuffix } from "../lib/devices";
 import { cx } from "../lib/cx";
+import { CHECK_META, DRIVER_WARNING_META, WINDOWS_UPDATE_ONLY, bestIsWindowsUpdateOnly } from "../lib/search";
+import { driverOrigin } from "../lib/status";
 import { shortProviderName } from "../lib/vendors";
 import { ConditionIcon, conditionTone } from "./ConditionMarker";
 import { StatusBadge, statusDescriptionId } from "./StatusBadge";
@@ -15,6 +18,8 @@ export interface DeviceRowProps {
   /** The row is the list's single tab stop. */
   tabbable: boolean;
   checked: boolean;
+  /** Installs are offered on this PC (not managed, not read-only). */
+  pickable: boolean;
   /**
    * An update search has run. Until then every "Unknown" badge says the same thing, so
    * rows leave it out and the summary says it once.
@@ -31,12 +36,24 @@ export interface DeviceRowProps {
  * provider gives way and the version stays whole.
  */
 function DriverLine({ driver }: { driver: InstalledDriver | null }) {
-  if (driver === null) return <span className="row-driver">No driver installed</span>;
+  if (driver === null) return <span className="row-driver">{tr.devices.noDriverInstalled}</span>;
   const provider = driver.provider?.trim() ? driver.provider : null;
   const short = provider === null ? null : shortProviderName(provider);
+  // D31: a generic class driver and Basic Display are named for what they are, never as a
+  // device's own driver; the detail panel has the full wording.
+  const kind =
+    driver.inbox === "generic"
+      ? tr.devices.builtInClassDriver
+      : driver.inbox === "basicDisplay"
+        ? tr.devices.basicDisplayDriver
+        : null;
   return (
     <span className="row-driver">
-      {provider === null ? (
+      {kind !== null ? (
+        <span className="row-provider" title={driverOrigin(driver.inbox)}>
+          {kind}
+        </span>
+      ) : provider === null ? (
         <span className="row-provider mono">{driver.infName}</span>
       ) : (
         <span className="row-provider" title={short === provider ? undefined : provider}>
@@ -54,6 +71,7 @@ export const DeviceRow = memo(function DeviceRow({
   selected,
   tabbable,
   checked,
+  pickable,
   searched,
   onSelect,
   onCheck,
@@ -65,6 +83,11 @@ export const DeviceRow = memo(function DeviceRow({
   const conditions = deviceConditions(device.state);
   const first = conditions[0];
   const badge = view.status === "unknown" && !searched ? null : view.status;
+  // An "Unknown" badge says why it is unknown (CHECK_META's row label); other
+  // badges keep their words and the check state goes on the meta line.
+  const check = view.status === "noDriverNeeded" ? null : CHECK_META[view.check].label;
+  const checkOnBadge = check !== null && view.status === "unknown";
+  const windowsUpdateOnly = bestIsWindowsUpdateOnly(view);
 
   const register = useCallback(
     (element: HTMLButtonElement | null) => {
@@ -79,12 +102,14 @@ export const DeviceRow = memo(function DeviceRow({
 
   return (
     <li className={cx("row-item", !device.state.present && "is-disconnected")}>
-      {/* Phase 3: a checkbox picks the best candidate for installation. Never true in Phase 2. */}
-      {view.bestCandidateInstallable ? (
+      {/* A checkbox picks the best candidate for installation, only when it is installable
+          (10.5); a Windows-Update-only best candidate gets none. A device whose candidate was
+          picked in the detail keeps its tick here, so it can be unticked from the list. */}
+      {pickable && (view.bestCandidateInstallable || checked) ? (
         <input
           type="checkbox"
           className="row-check"
-          aria-label={`Select the update for ${name}`}
+          aria-label={tr.devices.selectUpdate(name)}
           checked={checked}
           onChange={(e) => onCheck(device.id, e.target.checked)}
         />
@@ -118,10 +143,18 @@ export const DeviceRow = memo(function DeviceRow({
                 {condition.label}
               </span>
             ))}
+            {check === null || checkOnBadge ? null : <span className="row-check-state">{check}</span>}
+            {windowsUpdateOnly ? <span className="row-note">{WINDOWS_UPDATE_ONLY}</span> : null}
+            {/* D29: a note, not an alarm; the full sentence is in the tooltip and the detail. */}
+            {view.driverWarnings.map((w) => (
+              <span key={w} className="row-note" title={DRIVER_WARNING_META[w].text}>
+                {DRIVER_WARNING_META[w].label}
+              </span>
+            ))}
             <DriverLine driver={device.driver} />
           </span>
         </span>
-        {badge === null ? null : <StatusBadge status={badge} />}
+        {badge === null ? null : <StatusBadge status={badge} label={checkOnBadge ? check : undefined} />}
       </button>
     </li>
   );

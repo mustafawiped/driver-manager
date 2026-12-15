@@ -53,6 +53,7 @@ Fact-check totals for the 33 high- and medium-priority claims: 2 confirmed,
 | D42 | Health check after install | Problem code plus CodeIntegrity events, after install and restart | 4 |
 | D43 | Benchmark harness and targets | Windows' own ranking as ground truth; per-age-stratum coverage targets | 3, 4, 5 |
 | D44 | Host-OS scope and test matrix | Windows 10 22H2 and serviced Windows 11 (25H2, 26H2) first-class | 2-5 |
+| D45 | Assistant (Claude API) | Opt-in, read-only tools, suggestions open the normal plan; key in Credential Manager | 6 |
 
 ## How these relate to D1-D21
 
@@ -1567,6 +1568,61 @@ corrected, V-7 unverifiable, V-4 unverifiable.
 
 Evidence: Synthesis I-8. Fact-check: verify_6 V-33 (corrected), verify_6
 new findings N-1 to N-4, verify_4 new findings (Windows 11 lifecycle).
+
+## D45. Assistant powered by the Claude API [approved by the user, 2026-12-15]
+
+Question: Should the app have an assistant that helps with research,
+installs and problems, using the user's own Anthropic API key?
+
+The user asked for it and supplies the key.
+
+Decision:
+- **Model and API.** Claude Opus 5.5 (`claude-opus-5-5`) through the
+  Anthropic Messages API, called by the backend over HTTPS.
+  - There is no Rust SDK, so `dm-assistant` builds the requests itself.
+  - It streams, uses adaptive thinking at effort `medium`, and caches the
+    prompt.
+  - It opts into server-side fallbacks for refusals (`fallbacks: "default"`).
+  - History is append-only, so thinking blocks stay valid.
+  - The webview never talks to the API, so the CSP is unchanged.
+  - Managed Agents was not chosen. The tools read this PC, so they must run
+    in the app, and conversations should not be stored on Anthropic's side.
+- **Key.** Stored in the user's Windows Credential Manager, per user and not
+  roaming. It never goes into `settings.json`, logs, errors, IPC responses or
+  the webview's state after it is saved.
+- **Network.** One new allow-list row, `api.anthropic.com`, with the new
+  purpose `assistant`. No source can use it.
+- **Consent.** Off by default. Settings lists what is sent before the user
+  turns it on (as D14 does for sources).
+- **Read-only.** The assistant's tools only read:
+  - system summary and device list;
+  - device details with candidates;
+  - history;
+  - recent log lines.
+
+  The one action is `suggest_plan`, which shows the user a button. The button
+  opens the normal plan and confirmation (ARCHITECTURE 10), and then the
+  helper's own dialog and UAC. The assistant never plans, installs, rolls back
+  or changes a setting.
+- **Privacy.** Device instance IDs, the user name, the computer name and
+  profile paths are never sent. Tools refer to devices and candidates by
+  short per-conversation references.
+- **Web research.** Optional and on by default. It uses Anthropic's
+  server-side web search and web fetch tools.
+- **Untrusted content.** Tool results and web pages are treated as untrusted
+  data. A prompt injection can at most produce a wrong suggestion, which the
+  plan, signature and rank checks still gate.
+- **No persistence.** Conversations live in memory only.
+
+Security impact:
+- One new outbound host, contacted only when the user has turned the
+  assistant on and stored a key.
+- No new elevated path: the assistant cannot reach the helper except through
+  a plan the user confirms.
+- The key is a secret at rest, protected by the user's Credential Manager.
+
+Changes: ARCHITECTURE 25, phase plan row 6; CONTRACTS (assistant types,
+`HostPurpose::Assistant`, `SecretStore`, six commands); allow-list.
 
 ## Questions for the user
 

@@ -5,8 +5,14 @@
   "build": {
     "devUrl": "http://localhost:1420",
     "frontendDist": "../ui/dist",
-    "beforeDevCommand": { "script": "npm run dev", "cwd": "../ui" },
-    "beforeBuildCommand": { "script": "npm run build", "cwd": "../ui" }
+    "beforeDevCommand": {
+      "script": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-helper.ps1 && npm --prefix ui run dev",
+      "cwd": ".."
+    },
+    "beforeBuildCommand": {
+      "script": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-helper.ps1 && npm --prefix ui run build",
+      "cwd": ".."
+    }
   },
   "app": {
     "windows": [
@@ -38,6 +44,15 @@
   "bundle": {
     "active": true,
     "targets": ["msi"],
+    "externalBin": ["binaries/dm-helper"],
+    "windows": {
+      "signCommand": "powershell -NoProfile -ExecutionPolicy Bypass -File ../scripts/sign.ps1 %1",
+      "allowDowngrades": false,
+      "wix": {
+        "fragmentPaths": ["windows/fragments/data-dir.wxs"],
+        "componentRefs": ["DataDirPrepareComponent"]
+      }
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

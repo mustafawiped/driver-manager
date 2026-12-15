@@ -1,10 +1,32 @@
 {
   "identifier": "main",
-  "description": "The main window. Phase 2: the read-only inventory commands. No core permissions.",
+  "description": "The main window: the 18 app commands of CONTRACTS.md section 18 and the 6 assistant commands (D45). No core permissions.",
   "windows": ["main"],
   "permissions": [
     "allow-get-system-info",
     "allow-scan-devices",
-    "allow-get-device-detail"
+    "allow-get-device-detail",
+    "allow-list-sources",
+    "allow-search-updates",
+    "allow-plan-install",
+    "allow-plan-rollback",
+    "allow-plan-delete-backup",
+    "allow-execute-plan",
+    "allow-cancel-job",
+    "allow-list-history",
+    "allow-list-log",
+    "allow-get-restore-status",
+    "allow-get-settings",
+    "allow-set-settings",
+    "allow-get-language",
+    "allow-get-allowlist",
+    "allow-open-link",
+    "allow-open-logs-folder",
+    "allow-get-assistant-status",
+    "allow-set-assistant-key",
+    "allow-clear-assistant-key",
+    "allow-assistant-send",
+    "allow-assistant-cancel",
+    "allow-assistant-reset"
   ]
 }

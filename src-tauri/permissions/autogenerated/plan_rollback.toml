@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-plan-rollback"
+description = "Enables the plan_rollback command without any pre-configured scope."
+commands.allow = ["plan_rollback"]
+
+[[permission]]
+identifier = "deny-plan-rollback"
+description = "Denies the plan_rollback command without any pre-configured scope."
+commands.deny = ["plan_rollback"]

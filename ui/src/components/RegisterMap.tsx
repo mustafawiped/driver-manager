@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { tr } from "../i18n";
 import { cx } from "../lib/cx";
 import { splitRaw } from "../lib/registerMap";
 import { MachineText } from "./MachineText";
@@ -88,7 +89,7 @@ export function RegisterMap({ raw, cells, label, action }: RegisterMapProps) {
             {cell.meaning ? <span className="regmap-meaning">{cell.meaning}</span> : null}
             {cell.bits ? (
               <span className="regmap-bits mono">
-                <span className="sr-only">Bits </span>
+                <span className="sr-only">{tr.decoders.registerBits}</span>
                 {cell.bits[0]}–{cell.bits[1]}
               </span>
             ) : null}

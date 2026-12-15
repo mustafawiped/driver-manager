@@ -3,6 +3,10 @@ import type { DevNodeState } from "../bindings/DevNodeState";
 import type { Device } from "../bindings/Device";
 import type { DeviceView } from "../bindings/DeviceView";
 import type { InstalledDriver } from "../bindings/InstalledDriver";
+import type { DriverSnapshot } from "../bindings/DriverSnapshot";
+import type { HistoryEntry } from "../bindings/HistoryEntry";
+import type { InstallPlan } from "../bindings/InstallPlan";
+import type { PlanItem } from "../bindings/PlanItem";
 import type { SystemInfo } from "../bindings/SystemInfo";
 
 export function driver(overrides: Partial<InstalledDriver> = {}): InstalledDriver {
@@ -16,7 +20,7 @@ export function driver(overrides: Partial<InstalledDriver> = {}): InstalledDrive
     matchingDeviceId: null,
     rank: 0x00ff_0000,
     signature: null,
-    inbox: false,
+    inbox: null,
     ...overrides,
   };
 }
@@ -48,12 +52,15 @@ export function view(device: Partial<Device> = {}, rest: Partial<Omit<DeviceView
       hardwareIds: [],
       compatibleIds: [],
       state: state(),
-      driver: driver({ inbox: true, infName: "machine.inf" }),
+      driver: driver({ inbox: "deviceSpecific", infName: "machine.inf" }),
       location: null,
       parent: null,
       ...device,
     },
     status: "unknown",
+    check: "notSearched",
+    noDriverReason: null,
+    driverWarnings: [],
     bestCandidate: null,
     bestCandidateInstallable: false,
     changedSinceInstall: null,
@@ -94,8 +101,65 @@ export function system(overrides: Partial<SystemInfo> = {}): SystemInfo {
       deviceInstallRestricted: false,
       allowAttestationSigned: false,
     },
+    memoryIntegrity: "running",
     managed: false,
     readOnly: false,
+    ...overrides,
+  };
+}
+
+export function snapshot(overrides: Partial<DriverSnapshot> = {}): DriverSnapshot {
+  return { infName: "oem42.inf", provider: "Intel", version: "1.0.0.0", date: "2024-03-01", signature: "whql", ...overrides };
+}
+
+export function planItem(overrides: Partial<PlanItem> = {}): PlanItem {
+  return {
+    kind: "install",
+    candidateId: "cand-1",
+    historyId: null,
+    title: "Intel - Net - 2.1.4.3",
+    devices: ["PCI\\VEN_8086&DEV_15F3\\0"],
+    alsoAffected: [],
+    from: snapshot(),
+    to: snapshot({ infName: null, version: "2.1.4.3", date: "2024-06-01" }),
+    installMethod: "infPackage",
+    risks: [],
+    ...overrides,
+  };
+}
+
+export function plan(overrides: Partial<InstallPlan> = {}): InstallPlan {
+  return {
+    id: "plan-1",
+    createdAt: "2026-12-13T10:00:00Z",
+    dryRun: false,
+    items: [planItem()],
+    restorePoint: { state: "willCreate" },
+    needsElevation: true,
+    fingerprint: "f".repeat(64),
+    ...overrides,
+  };
+}
+
+export function historyEntry(overrides: Partial<HistoryEntry> = {}): HistoryEntry {
+  return {
+    id: "h-1",
+    jobId: "job-1",
+    at: "2026-12-10T09:00:00Z",
+    action: "install",
+    reverts: null,
+    deviceId: "PCI\\VEN_8086&DEV_15F3\\0",
+    deviceName: "Intel Ethernet Controller I225-V",
+    source: "microsoft-update-catalog",
+    from: snapshot(),
+    to: snapshot({ infName: "oem57.inf", version: "2.1.4.3", date: "2024-06-01" }),
+    packageSha256: "a".repeat(64),
+    publishedInf: "oem57.inf",
+    packageAddedByJob: true,
+    backupDir: "backups\\h-1",
+    restorePointSequence: 41,
+    outcome: { result: "installed", detail: { publishedInf: "oem57.inf", devicesUpdated: ["PCI\\VEN_8086&DEV_15F3\\0"], alsoUpdated: [], rebootRequired: false } },
+    rollback: { state: "available" },
     ...overrides,
   };
 }

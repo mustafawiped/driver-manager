@@ -1,49 +1,35 @@
 # Driver Manager
 
-A driver manager for Windows 10 and 11 (x64), built with Tauri 2, Rust and React.
-It lists the hardware in a PC with its installed drivers and their signature status.
-Later phases will find newer drivers from trusted sources only, verify them and
-install them after you confirm.
+A driver manager for Windows 10 and 11 (x64), built with Tauri 2, Rust and React. It lists
+the PC's hardware with its drivers and signatures, finds newer drivers from trusted sources
+only, verifies them and installs them after you confirm, with a restore point, a backup of
+the previous driver and a rollback.
 
-The full requirements are in [docs/SPEC.md](docs/SPEC.md), the design in
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the types shared by Rust and the UI
-in [docs/CONTRACTS.md](docs/CONTRACTS.md).
+- Searches Windows Update, the Microsoft Update Catalog, the Driver Store and the Dell, HP
+  and Lenovo catalogs; links to official pages for other makers.
+- Dry-run check: download, hash, signature, catalog and Windows' own ranking, no install.
+- Installs through a separate elevated helper (`dm-helper.exe`) that shows its own
+  confirmation dialog and records history.
+- Optional assistant (Claude, with your own Anthropic API key) that explains devices,
+  results and logs and can suggest a plan for you to review.
+- Turkish or English interface; follows Windows' display language unless you pick one in
+  Settings.
 
-## Status
+> **Not verified on real hardware:** installing, rolling back and the helper's UAC flow.
+> Try installs in a disposable VM, not on a PC you rely on. Builds are unsigned.
 
-Phase 2 of 5 (hardware detection) is built. The app:
-
-- lists this PC's devices grouped by Windows setup class, without administrator rights
-  and without changing anything;
-- shows each device's current driver: version, date, provider, INF, the signature of
-  its catalog and the decoded driver rank;
-- shows the PC's manufacturer, model, Windows build and the policies that limit
-  driver updates (managed or read-only);
-- writes a structured log of what it does.
-
-It does not search for, download or install drivers yet. That is Phase 3 (search)
-and Phase 4 (download, verify, install, roll back).
+Docs: [SPEC](docs/SPEC.md) · [ARCHITECTURE](docs/ARCHITECTURE.md) ·
+[CONTRACTS](docs/CONTRACTS.md) · [handover](docs/PHASE4_5_HANDOVER.md)
 
 ## Prerequisites
 
-- Windows 10 or 11, x64. WebView2 Runtime (part of Windows 11; on Windows 10 install
-  the Microsoft Edge WebView2 Runtime if it is missing).
-- Rust through rustup. `rust-toolchain.toml` selects the stable toolchain with
-  rustfmt and clippy, and rustup installs it on first use.
-- The MSVC linker and a Windows SDK: Visual Studio 2022 or later, any edition
-  including Build Tools, with the "Desktop development with C++" workload. This
-  repository was built with Visual Studio Community 2026 (MSVC 14.50, Windows SDK
-  10.0.26100).
+- Windows 10 or 11 x64 with the WebView2 Runtime.
+- Rust via rustup (`rust-toolchain.toml` picks the toolchain).
+- Visual Studio 2022+ or Build Tools with "Desktop development with C++".
 - Node.js 24 and npm.
-- The Tauri CLI:
+- Tauri CLI: `cargo install tauri-cli --version "^2.13" --locked`
 
-```powershell
-cargo install tauri-cli --version "^2.13" --locked
-```
-
-## Run the app
-
-From the repository root:
+## Run
 
 ```powershell
 npm --prefix ui install
@@ -53,10 +39,22 @@ npm --prefix ui install
 cargo tauri dev
 ```
 
-`cargo tauri dev` starts the UI's Vite server on port 1420, builds the Rust side and
-opens the window. The app runs unelevated.
+This builds the helper, starts Vite on port 1420 and opens the window. The app runs
+unelevated; debug builds launch the helper only when `DM_UNSAFE_DEV_HELPER=1` is set.
 
 ## Checks
+
+Build the helper and the UI once per checkout (plain `cargo` needs both):
+
+```powershell
+pwsh scripts/build-helper.ps1
+```
+
+```powershell
+npm --prefix ui run build
+```
+
+Then:
 
 ```powershell
 npm --prefix ui run check:bindings
@@ -71,77 +69,47 @@ cargo clippy --workspace --all-targets -- -D warnings
 ```
 
 ```powershell
-cargo fmt --all -- --check
-```
-
-```powershell
 npm --prefix ui test
 ```
 
+Run `check:bindings` before `cargo test`, which rewrites `ui/src/bindings`. Live tests
+that contact Windows Update are `#[ignore]`d; tests marked
+`#[ignore = "VM only: changes the system"]` must never run outside a disposable VM. CI
+(`.github/workflows/ci.yml`) runs all checks and builds the MSI.
+
+## Package
+
 ```powershell
-npm --prefix ui run build
+cargo tauri build --bundles msi
 ```
 
-- `cargo test` includes `crates/dm-windows/tests/live.rs`, which scans the PC it runs
-  on. It only reads, needs no administrator rights and takes a few seconds. One more
-  live test, `scan_matches_setupapi`, compares the scan with a second, independent
-  SetupAPI reader; it is ignored by default. Run it with
-  `cargo test -p dm-windows -- --include-ignored`.
-- `cargo test -p dm-core` also writes the TypeScript bindings into `ui/src/bindings`
-  (ts-rs; the folder is set in `.cargo/config.toml`).
-- `check:bindings` regenerates the bindings into a temporary folder and fails if they
-  differ from the ones in `ui/src/bindings`. Run it before `cargo test`, which rewrites
-  `ui/src/bindings` and would hide a difference.
+A per-machine MSI into `%ProgramFiles%\Driver Manager`. Set `DM_SIGN_THUMBPRINT` to sign
+(`scripts/sign.ps1`).
 
 ## Preview the UI in a browser
-
-The UI can run in a normal browser with the Tauri commands answered from a fixture:
 
 ```powershell
 npm --prefix ui run dev
 ```
 
-Then open http://localhost:1420/preview.html. Add `?state=managed`, `readonly`,
-`error`, `empty`, `loading` or `statuses` to see the other states. They also apply to a
-local snapshot (below); there `statuses` gives three third-party drivers sample statuses.
-
-To preview this PC's real devices instead of the fixture, write a snapshot first.
-`--all` includes disconnected devices, which the "Show disconnected devices" switch needs:
-
-```powershell
-cargo run -p driver-manager --example dump_snapshot -- ui/src/dev/snapshot.local.json --all
-```
-
-The snapshot can contain device instance IDs with serial numbers in them, so
-`ui/src/dev/*.local.json` is git-ignored. Delete the file to go back to the fixture.
-
-## Logs
-
-The app writes JSON lines to `%LOCALAPPDATA%\DriverManager\logs\app\`, one file a day,
-and keeps 14 files. Set `DM_LOG` to change the filter, for example `DM_LOG=debug`.
-Debug builds also print readable lines to the console.
+Open http://localhost:1420/preview.html. Commands are answered from fixtures; add
+`?state=` (for example `install`, `history`, `assistant-reply`; the full list is at the top
+of `ui/src/dev/preview.tsx`) and `&lang=en` for an English Windows.
 
 ## Layout
 
 ```text
-crates/
-  dm-core/       shared types and contracts; no Windows calls; the TypeScript bindings come from here
-  dm-windows/    the only crate with unsafe code: SetupAPI, CfgMgr32, catalog signatures, SMBIOS, policies
-  dm-pipeline/   inventory scan and device status; source and install traits come in later phases
-src-tauri/       the app: Tauri commands, state, logging, window and content security policy
-  examples/dump_snapshot.rs   writes a real InventorySnapshot for the browser preview
-ui/              React 19 + Vite + TypeScript front end; DESIGN.md describes the visual system
-docs/            specification, architecture, contracts and research notes
+crates/dm-core      shared types; the TypeScript bindings come from here
+crates/dm-windows   all unsafe Windows calls (SetupAPI, WUA, restore points, install)
+crates/dm-pipeline  inventory, search, matching, plans, jobs, history, logs
+crates/dm-net       allow-listed HTTPS client
+crates/dm-sources   driver sources
+crates/dm-helper    the elevated executor
+crates/dm-assistant the Claude assistant
+src-tauri/          Tauri commands and state
+ui/                 React 19 + Vite + TypeScript
+docs/               spec, architecture, contracts
 ```
 
-## Icons
-
-`src-tauri/icons/app-icon.svg` is the source. To regenerate the icons:
-
-```powershell
-cargo tauri icon src-tauri/icons/app-icon.svg
-```
-
-The command also writes Android, iOS, macOS and Microsoft Store icons. Only the
-Windows files are kept: `32x32.png`, `64x64.png`, `128x128.png`, `128x128@2x.png`,
-`icon.png` and `icon.ico`.
+Logs: `%LOCALAPPDATA%\DriverManager\logs\app\` (app) and
+`%ProgramData%\DriverManager\logs\helper\` (helper).

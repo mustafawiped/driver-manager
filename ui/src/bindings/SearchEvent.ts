@@ -4,6 +4,8 @@ import type { SourceId } from "./SourceId";
 import type { SourceReport } from "./SourceReport";
 
 /**
- * Streamed over a Tauri `Channel<SearchEvent>` during `search_updates`.
+ * Streamed over a Tauri `Channel<SearchEvent>` during `search_updates`. `DeviceUpdated`
+ * comes per device as soon as a source is done with it, not after the whole source
+ * (D37); a device can get several, one per source.
  */
 export type SearchEvent = { "kind": "sourceStarted", "data": SourceId } | { "kind": "sourceFinished", "data": SourceReport } | { "kind": "deviceUpdated", "data": DeviceUpdate };

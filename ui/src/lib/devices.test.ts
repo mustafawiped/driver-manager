@@ -16,13 +16,16 @@ import {
   statusNote,
   touchpadParents,
 } from "./devices";
+import { tr } from "../i18n";
 import { driver, state, view } from "./testing";
 
+const t = tr.devices;
+
 describe("groupHeading", () => {
-  it("prefers the class description, then the class name, then Other devices", () => {
+  it("prefers the class description, then the class name, then Diğer cihazlar", () => {
     expect(groupHeading(view().device)).toBe("System devices");
     expect(groupHeading(view({ classDescription: null, className: "SoftwareComponent" }).device)).toBe("SoftwareComponent");
-    expect(groupHeading(view({ classDescription: " ", className: null, classGuid: null }).device)).toBe("Other devices");
+    expect(groupHeading(view({ classDescription: " ", className: null, classGuid: null }).device)).toBe(t.otherDevices);
   });
 });
 
@@ -44,18 +47,18 @@ describe("groupDevices", () => {
       "Sound, video and game controllers",
       "Processors",
       "Memory technology devices",
-      "Other devices",
+      t.otherDevices,
     ]);
   });
 
-  it("puts the catch-all Other devices last in its category", () => {
+  it("puts the catch-all Diğer cihazlar last in its category", () => {
     const other = [
       view({ name: "Port", className: "Ports", classDescription: "Ports (COM & LPT)", category: "other" }),
       view({ name: "Thing", className: null, classDescription: null, classGuid: null, category: "other" }),
       view({ name: "Battery", className: "Battery", classDescription: "Batteries", category: "other" }),
       view({ name: "TPM", className: "SecurityDevices", classDescription: "Security devices", category: "other" }),
     ];
-    expect(groupDevices(other).map((g) => g.heading)).toEqual(["Batteries", "Ports (COM & LPT)", "Security devices", "Other devices"]);
+    expect(groupDevices(other).map((g) => g.heading)).toEqual(["Batteries", "Ports (COM & LPT)", "Security devices", t.otherDevices]);
   });
 
   it("sorts rows by name with numbers in numeric order", () => {
@@ -100,15 +103,15 @@ describe("matchesFilter", () => {
     const disabled = view({ name: "Wi-Fi Direct", state: state({ started: false, disabled: true, problem: 22 }) });
     const missing = view({ name: "Unknown device", driver: null }, { status: "missingDriver" });
     const keyboard = view({ name: "HID Keyboard Device" }, { status: "noDriverNeeded" });
-    const thirdParty = view({ name: "Touchpad", driver: driver({ inbox: false }) });
-    expect(matchesFilter(failing, "failed")).toBe(true);
-    expect(matchesFilter(failing, "code 10")).toBe(true);
-    expect(matchesFilter(disabled, "disabled")).toBe(true);
-    expect(matchesFilter(missing, "no driver")).toBe(true);
-    expect(matchesFilter(missing, "missing driver")).toBe(true);
-    expect(matchesFilter(keyboard, "no driver needed")).toBe(true);
-    expect(matchesFilter(thirdParty, "third-party")).toBe(true);
-    expect(matchesFilter(view(), "third-party")).toBe(false);
+    const thirdParty = view({ name: "Touchpad", driver: driver({ inbox: null }) });
+    expect(matchesFilter(failing, "sürücü hatası")).toBe(true);
+    expect(matchesFilter(failing, "kod 10")).toBe(true);
+    expect(matchesFilter(disabled, "devre dışı")).toBe(true);
+    expect(matchesFilter(missing, "sürücü kurulu değil")).toBe(true);
+    expect(matchesFilter(missing, "sürücü eksik")).toBe(true);
+    expect(matchesFilter(keyboard, "sürücü gerekmiyor")).toBe(true);
+    expect(matchesFilter(thirdParty, "üçüncü taraf")).toBe(true);
+    expect(matchesFilter(view(), "üçüncü taraf")).toBe(false);
   });
 
   it("folds Turkish dotted and dotless i in the text and the query alike", () => {
@@ -129,7 +132,7 @@ describe("matchesFilter", () => {
       driver: driver({
         version: "9.0.11903.47460",
         description: "DTT UI Extension",
-        inbox: false,
+        inbox: null,
         signature: {
           kind: "untrusted",
           signer: "Intel Corporation",
@@ -140,18 +143,19 @@ describe("matchesFilter", () => {
         },
       }),
     });
-    const inbox = view({ name: "Kernel Debug Adapter", driver: driver({ inbox: true, infName: "kdnic.inf", signature: null }) });
-    for (const q of ["9.0.11903", "dtt ui", "not by microsoft", "sectigo", "intel corporation", "third-party package"]) {
+    const inbox = view({ name: "Kernel Debug Adapter", driver: driver({ inbox: "deviceSpecific", infName: "kdnic.inf", signature: null }) });
+    for (const q of ["9.0.11903", "dtt ui", "microsoft değil", "sectigo", "intel corporation", "üçüncü taraf paketi"]) {
       expect(matchesFilter(intel, q), q).toBe(true);
     }
-    expect(matchesFilter(inbox, "ships with windows")).toBe(true);
-    expect(matchesFilter(inbox, "not checked")).toBe(true);
-    expect(matchesFilter(inbox, "third-party")).toBe(false);
+    expect(matchesFilter(inbox, "windows ile gelir")).toBe(true);
+    expect(matchesFilter(inbox, "denetlenmedi")).toBe(true);
+    expect(matchesFilter(inbox, "üçüncü taraf")).toBe(false);
   });
 
-  it("does not match every device on Unknown, the status all of them have before a search", () => {
-    expect(matchesFilter(view({ name: "PCI Express Root Port" }), "unknown")).toBe(false);
-    expect(matchesFilter(view({ name: "Unknown device" }), "unknown")).toBe(true);
+  it("does not match every device on Bilinmiyor, the status all of them have before a search", () => {
+    const unknown = tr.status.unknown;
+    expect(matchesFilter(view({ name: "PCI Express Root Port" }), unknown)).toBe(false);
+    expect(matchesFilter(view({ name: `${unknown} cihaz` }), unknown)).toBe(true);
   });
 
   it("treats an empty or blank query as no filter", () => {
@@ -171,55 +175,60 @@ describe("inventorySummary", () => {
   const searched = { status: "upToDate" } as const;
 
   it("states the count, then only non-zero findings", () => {
-    expect(texts([view({}, searched), view({ name: "b" }, searched)])).toEqual(["2 devices in 1 class."]);
+    expect(texts([view({}, searched), view({ name: "b" }, searched)])).toEqual(["1 sınıfta 2 cihaz."]);
     expect(
       texts([
         view({ name: "a", driver: null }, { status: "missingDriver" }),
         view({ name: "b", driver: null }, { status: "missingDriver" }),
         view({ name: "c", state: state({ started: false, problem: 10 }) }, searched),
-        view({ name: "d", className: "Net", driver: driver({ inbox: false }) }, searched),
+        view({ name: "d", className: "Net", driver: driver({ inbox: null }) }, searched),
       ]),
     ).toEqual([
-      "4 devices in 2 classes.",
-      "2 have no working driver.",
-      "1 driver failed to start.",
-      "1 uses a third-party driver.",
+      "2 sınıfta 4 cihaz.",
+      "2 cihazın çalışan sürücüsü yok.",
+      "1 sürücü başlatılamadı.",
+      "1 cihaz üçüncü taraf sürücü kullanıyor.",
     ]);
   });
 
-  it("uses plural forms", () => {
+  it("keeps the noun singular after a number, as Turkish does", () => {
     const failing = state({ started: false, problem: 43 });
     expect(
       texts([
-        view({ name: "a", state: failing, driver: driver({ inbox: false }) }, searched),
-        view({ name: "b", state: failing, driver: driver({ inbox: false }) }, searched),
+        view({ name: "a", state: failing, driver: driver({ inbox: null }) }, searched),
+        view({ name: "b", state: failing, driver: driver({ inbox: null }) }, searched),
         view({ name: "c", driver: null }, { status: "missingDriver" }),
       ]),
-    ).toEqual(["3 devices in 1 class.", "1 has no working driver.", "2 drivers failed to start.", "2 use third-party drivers."]);
+    ).toEqual([
+      "1 sınıfta 3 cihaz.",
+      "1 cihazın çalışan sürücüsü yok.",
+      "2 sürücü başlatılamadı.",
+      "2 cihaz üçüncü taraf sürücü kullanıyor.",
+    ]);
   });
 
   it("gives each finding the filter that lists exactly its devices", () => {
     const views = [
       view({ name: "a", driver: null }, { status: "missingDriver" }),
       view({ name: "b", state: state({ started: false, problem: 43 }) }),
-      view({ name: "c", driver: driver({ inbox: false }) }),
+      view({ name: "c", driver: driver({ inbox: null }) }),
       view({ name: "d" }),
     ];
     const sentences = inventorySummary(views);
     expect(sentences.map((s) => s.kind)).toEqual(["count", "finding", "finding", "finding", "note"]);
-    expect(sentences.map((s) => s.filter)).toEqual([null, "Missing driver", "Driver failed", "Third-party", null]);
+    expect(sentences.map((s) => s.filter)).toEqual([null, tr.status.missingDriver, tr.status.conditionFailed, t.thirdPartyFilter, null]);
     const counts = sentences.map((s) => (s.filter === null ? null : views.filter((v) => matchesFilter(v, s.filter ?? "")).length));
     expect(counts).toEqual([null, 1, 1, 1, null]);
   });
 
   it("says once, at the end, that no update search has run", () => {
-    expect(texts([view(), view({ name: "b" })])).toEqual(["2 devices in 1 class.", "No update search has run yet."]);
+    expect(texts([view(), view({ name: "b" })])).toEqual(["1 sınıfta 2 cihaz.", t.noSearchYet]);
     expect(searchHasRun([view(), view({ name: "b" }, { status: "noDriverNeeded" })])).toBe(false);
     expect(searchHasRun([view(), view({ name: "b" }, { status: "updateAvailable" })])).toBe(true);
   });
 
   it("says so when Windows reported nothing", () => {
-    expect(texts([])).toEqual(["Windows reported no devices."]);
+    expect(texts([])).toEqual([t.noneReported]);
   });
 });
 
@@ -238,30 +247,28 @@ describe("deviceSubtitle", () => {
 
 describe("notes", () => {
   it("explains the calm statuses", () => {
-    expect(statusNote(view())).toBe("No update search has run yet.");
-    expect(statusNote(view({}, { status: "noDriverNeeded" }))).toMatch(/^Works with the driver that ships with Windows/);
-    expect(statusNote(view({ driver: null }, { status: "noDriverNeeded" }))).toBe(
-      "Windows runs this device in raw mode on its parent's driver. Nothing to install.",
-    );
+    expect(statusNote(view())).toBe(t.noSearchYet);
+    expect(statusNote(view({}, { status: "noDriverNeeded" }))).toBe(t.noteInbox);
+    expect(statusNote(view({ driver: null }, { status: "noDriverNeeded" }))).toBe(t.noteRawMode);
     expect(statusNote(view({}, { status: "missingDriver" }))).toBeNull();
   });
 
-  it("explains why a touchpad's in-box mouse collection is not No driver needed", () => {
+  it("explains why a touchpad's in-box mouse collection is not Sürücü gerekmiyor", () => {
     const parent = "ACPI\\MSNB0001\\4&38b8bff3&0";
     const pad = view({ name: "HID touch pad", className: "HIDClass", parent, hardwareIds: ["HID\\VID_06CB&UP:000D_U:0005", "HID_DEVICE_UP:000D_U:0005"] });
-    const mouse = view({ name: "HID mouse", className: "Mouse", parent: parent.toLowerCase(), driver: driver({ inbox: true }) });
+    const mouse = view({ name: "HID mouse", className: "Mouse", parent: parent.toLowerCase(), driver: driver({ inbox: "deviceSpecific" }) });
     const usbMouse = view({ name: "USB mouse", className: "Mouse", parent: "USB\\VID_17EF&PID_60D1\\5&2f69f432&0&8" });
     const parents = touchpadParents([pad, mouse, usbMouse]);
     expect(isTouchpadPart(pad.device, parents)).toBe(true);
     expect(isTouchpadPart(mouse.device, parents)).toBe(true);
     expect(isTouchpadPart(usbMouse.device, parents)).toBe(false);
-    expect(statusNote(mouse, true)).toMatch(/^Part of the precision touchpad/);
-    expect(statusNote(pad, true)).toBe("No update search has run yet.");
+    expect(statusNote(mouse, true)).toBe(t.noteTouchpad(tr.status.noDriverNeeded));
+    expect(statusNote(pad, true)).toBe(t.noSearchYet);
   });
 
   it("explains categories the app never updates", () => {
-    expect(categoryNote("firmware")).toBe("Firmware is listed for reference. This app never updates firmware.");
-    expect(categoryNote("software")).toBe("Software components are listed but not updated.");
+    expect(categoryNote("firmware")).toBe(t.noteFirmware);
+    expect(categoryNote("software")).toBe(t.noteSoftware);
     expect(categoryNote("display")).toBeNull();
   });
 });
@@ -293,6 +300,6 @@ describe("listedViews", () => {
     const views = [view({ name: "a" }), view({ name: "b", state: state({ hidden: true }) })];
     expect(listedViews(views, false).map((v) => v.device.name)).toEqual(["a"]);
     expect(listedViews(views, true)).toHaveLength(2);
-    expect(inventorySummary(listedViews(views, false))[0]?.text).toBe("1 device in 1 class.");
+    expect(inventorySummary(listedViews(views, false))[0]?.text).toBe("1 sınıfta 1 cihaz.");
   });
 });

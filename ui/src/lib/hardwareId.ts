@@ -1,11 +1,12 @@
 // Decodes a PnP hardware ID such as `PCI\VEN_8086&DEV_A0F0&SUBSYS_00748086&REV_20` into
 // labelled segments for the register-map decoder. Pure: no I/O, no DOM.
+import { tr } from "../i18n";
 import { vendorName, type VendorNamespace } from "./vendors";
 
 export type BusKind = "pci" | "usb" | "hid" | "hdaudio" | "acpi" | "other";
 
 export interface IdSegment {
-  /** Field name in sentence case: "Bus", "Vendor", "Device", ... */
+  /** Field name in sentence case: "Veri yolu", "Üretici", "Cihaz", ... */
   label: string;
   /** The value exactly as written in the ID. */
   value: string;
@@ -24,17 +25,19 @@ export interface DecodedHardwareId {
 
 type Key = "VEN" | "VID" | "DEV" | "PID" | "SUBSYS" | "REV" | "MI" | "COL" | "FUNC" | "CC";
 
+const SEGMENT = tr.decoders.segment;
+
 const LABELS: Record<Key, string> = {
-  VEN: "Vendor",
-  VID: "Vendor",
-  DEV: "Device",
-  PID: "Product",
-  SUBSYS: "Subsystem",
-  REV: "Revision",
-  MI: "Interface",
-  COL: "Collection",
-  FUNC: "Function",
-  CC: "Class code",
+  VEN: SEGMENT.vendor,
+  VID: SEGMENT.vendor,
+  DEV: SEGMENT.device,
+  PID: SEGMENT.product,
+  SUBSYS: SEGMENT.subsystem,
+  REV: SEGMENT.revision,
+  MI: SEGMENT.interface,
+  COL: SEGMENT.collection,
+  FUNC: SEGMENT.function,
+  CC: SEGMENT.classCode,
 };
 
 /** Keys each bus writes into its IDs. A part outside this set makes the rest one segment. */
@@ -57,7 +60,7 @@ const BUSES: Record<string, Exclude<BusKind, "other">> = {
 };
 
 /** HD Audio function group types (FUNC_xx). */
-const FUNCTIONS: Record<string, string> = { "01": "Audio", "02": "Modem" };
+const FUNCTIONS: Record<string, string> = { "01": tr.decoders.functionAudio, "02": tr.decoders.functionModem };
 
 interface Part {
   key: Key;
@@ -102,7 +105,7 @@ export function parseHardwareId(id: string): DecodedHardwareId | null {
   if (id.trim() === "") return null;
   const slash = id.indexOf("\\");
   if (slash < 0) {
-    return { id, bus: "other", segments: [{ label: "ID", value: id, meaning: null, start: 0, end: id.length }] };
+    return { id, bus: "other", segments: [{ label: SEGMENT.id, value: id, meaning: null, start: 0, end: id.length }] };
   }
 
   const busText = id.slice(0, slash);
@@ -110,9 +113,9 @@ export function parseHardwareId(id: string): DecodedHardwareId | null {
   const bus: BusKind = BUSES[busText.toUpperCase()] ?? "other";
   // SWD, ROOT and {GUID} enumerators are software, not buses.
   const segments: IdSegment[] = [
-    { label: bus === "other" ? "Enumerator" : "Bus", value: busText, meaning: null, start: 0, end: slash },
+    { label: bus === "other" ? SEGMENT.enumerator : SEGMENT.bus, value: busText, meaning: null, start: 0, end: slash },
   ];
-  const whole: IdSegment = { label: "ID", value: rest, meaning: null, start: slash + 1, end: id.length };
+  const whole: IdSegment = { label: SEGMENT.id, value: rest, meaning: null, start: slash + 1, end: id.length };
   if (rest === "") return { id, bus, segments };
   if (bus === "other") return { id, bus, segments: [...segments, whole] };
 

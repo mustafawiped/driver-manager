@@ -2,6 +2,8 @@
 
 /**
  * Driver sources known to v1, in the spec's priority order. `Acer`, `Msi` and `Surface`
- * are link-out sources (ARCHITECTURE.md 9.6).
+ * are link-out sources (ARCHITECTURE.md 9.6). The last three are copies already on this
+ * PC (D24, ARCHITECTURE.md 9.12). Phase 3 builds `DriverStore`; `WindowsOld` and
+ * `LocalFolder` come in Phase 5 and start off.
  */
-export type SourceId = "windows-update" | "microsoft-update-catalog" | "dell" | "hp" | "lenovo" | "asus" | "acer" | "msi" | "surface" | "nvidia" | "amd" | "intel" | "realtek";
+export type SourceId = "windows-update" | "microsoft-update-catalog" | "dell" | "hp" | "lenovo" | "asus" | "acer" | "msi" | "surface" | "nvidia" | "amd" | "intel" | "realtek" | "driver-store" | "windows-old" | "local-folder";

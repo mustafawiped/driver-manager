@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { tr } from "../i18n";
 import { cx } from "../lib/cx";
 
 /** A two-column table of labels and values, one hairline per row. */
@@ -17,15 +18,15 @@ export function KeyValue({ label, children }: { label: string; children: ReactNo
 
 /** The value for a field Windows did not report. */
 export function NotReported() {
-  return <span className="kv-none">Not reported</span>;
+  return <span className="kv-none">{tr.devices.notReported}</span>;
 }
 
-/** The text, or "Not reported" when it is missing or blank. */
+/** The text, or "Bildirilmedi" when it is missing or blank. */
 export function TextOrNone({ value }: { value: string | null }) {
   return value === null || value.trim() === "" ? <NotReported /> : <>{value}</>;
 }
 
-/** A machine string in mono, or "Not reported". */
+/** A machine string in mono, or "Bildirilmedi". */
 export function MonoOrNone({ value }: { value: string | null }) {
   return value === null || value.trim() === "" ? <NotReported /> : <span className="mono">{value}</span>;
 }

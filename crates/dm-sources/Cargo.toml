@@ -1,0 +1,31 @@
+[package]
+name = "dm-sources"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# One `DriverSource` per source, the compiled-in allow-list (`allowlist.json`) and the
+# Catalog label map (`data/`), ARCHITECTURE.md 5 and 9. Phase 3: Windows Update (through
+# the `WindowsUpdateAgent` trait), the Microsoft Update Catalog (`fragile::ms_catalog`,
+# undocumented HTML, metadata only) and the Driver Store (through `DriverStoreSearch`).
+# The Catalog pages are read with a small element-ID extractor (`fragile::ms_catalog::html`)
+# instead of `scraper`: the adapter only looks elements up by ID in machine-generated
+# ASP.NET pages, so a full HTML5 parser would add a large dependency tree for no gain.
+# Phase 5: Dell and HP (signed catalog CABs, read in memory with `cab` and parsed with
+# `roxmltree`, which refuses DTDs), Lenovo (`fragile::lenovo`, SHA-256-checked
+# descriptors), NVIDIA (`fragile::nvidia`, off by default) and the link-outs (`links`).
+[dependencies]
+async-trait.workspace = true
+cab.workspace = true
+dm-core.workspace = true
+dm-net.workspace = true
+roxmltree.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+time.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+url.workspace = true

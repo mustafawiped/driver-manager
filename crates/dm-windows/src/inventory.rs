@@ -9,7 +9,10 @@ use std::{
 };
 
 use dm_core::{
-    device::{DevNodeState, Device, DeviceCategory, InstalledDriver, ProblemCode},
+    device::{
+        DevNodeState, Device, DeviceCategory, InboxKind, InstalledDriver, ProblemCode,
+        is_third_party_inf,
+    },
     error::PlatformError,
     ids::{DeviceId, redact_device_id},
     ipc::ScanOptions,
@@ -26,9 +29,10 @@ use windows::Win32::{
         DEVPKEY_Device_DeviceDesc, DEVPKEY_Device_DriverDate, DEVPKEY_Device_DriverDesc,
         DEVPKEY_Device_DriverInfPath, DEVPKEY_Device_DriverInfSection,
         DEVPKEY_Device_DriverProvider, DEVPKEY_Device_DriverRank, DEVPKEY_Device_DriverVersion,
-        DEVPKEY_Device_FriendlyName, DEVPKEY_Device_HardwareIds, DEVPKEY_Device_IsPresent,
-        DEVPKEY_Device_LocationInfo, DEVPKEY_Device_Manufacturer, DEVPKEY_Device_MatchingDeviceId,
-        DEVPKEY_Device_Parent, DEVPKEY_Device_ProblemCode, DEVPKEY_Device_ProblemStatus,
+        DEVPKEY_Device_FriendlyName, DEVPKEY_Device_GenericDriverInstalled,
+        DEVPKEY_Device_HardwareIds, DEVPKEY_Device_IsPresent, DEVPKEY_Device_LocationInfo,
+        DEVPKEY_Device_Manufacturer, DEVPKEY_Device_MatchingDeviceId, DEVPKEY_Device_Parent,
+        DEVPKEY_Device_ProblemCode, DEVPKEY_Device_ProblemStatus,
     },
     System::SystemInformation::GetSystemWindowsDirectoryW,
 };
@@ -212,7 +216,7 @@ impl WindowsInventory {
         let location = node.string(&DEVPKEY_Device_LocationInfo, "LocationInfo");
         let parent = node.string(&DEVPKEY_Device_Parent, "Parent").map(DeviceId);
         let state = read_state(&mut node, phantoms);
-        let driver = read_driver(&mut node);
+        let driver = read_driver(&mut node, &hardware_ids, &compatible_ids);
 
         if node.gone || (!phantoms && !state.present) {
             // In a present-only scan a node that vanished, or that Windows now reports as
@@ -355,7 +359,11 @@ fn read_state(node: &mut Node<'_>, phantoms: bool) -> DevNodeState {
     }
 }
 
-fn read_driver(node: &mut Node<'_>) -> Option<InstalledDriver> {
+fn read_driver(
+    node: &mut Node<'_>,
+    hardware_ids: &[String],
+    compatible_ids: &[String],
+) -> Option<InstalledDriver> {
     let inf_name = node.string(&DEVPKEY_Device_DriverInfPath, "DriverInfPath")?;
     let version = node
         .string(&DEVPKEY_Device_DriverVersion, "DriverVersion")
@@ -370,8 +378,8 @@ fn read_driver(node: &mut Node<'_>) -> Option<InstalledDriver> {
                 None
             }
         });
-    Some(InstalledDriver {
-        inbox: !is_oem_inf(&inf_name),
+    let mut driver = InstalledDriver {
+        inbox: None,
         inf_section: node.string(&DEVPKEY_Device_DriverInfSection, "DriverInfSection"),
         provider: node.string(&DEVPKEY_Device_DriverProvider, "DriverProvider"),
         version,
@@ -386,16 +394,18 @@ fn read_driver(node: &mut Node<'_>) -> Option<InstalledDriver> {
             .map(DriverRank),
         signature: None,
         inf_name,
-    })
-}
-
-/// `oem<N>.inf`, the published name of a third-party package (ARCHITECTURE.md 8.2).
-fn is_oem_inf(name: &str) -> bool {
-    let lower = name.to_ascii_lowercase();
-    lower
-        .strip_prefix("oem")
-        .and_then(|rest| rest.strip_suffix(".inf"))
-        .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
+    };
+    // D31: Windows' own "generic driver" flag. Absent on older builds and on devices it
+    // does not apply to; absent counts as not generic, and the matched ID decides.
+    let generic = node
+        .get(
+            &DEVPKEY_Device_GenericDriverInstalled,
+            "GenericDriverInstalled",
+        )
+        .and_then(|p| p.boolean("GenericDriverInstalled"))
+        .unwrap_or(false);
+    driver.inbox = InboxKind::classify(&driver, hardware_ids, compatible_ids, generic);
+    Some(driver)
 }
 
 /// A bare file name such as `oem42.inf` or `hdaudio.inf`: no separators, no drive, no
@@ -410,7 +420,7 @@ fn is_plain_inf_name(name: &str) -> bool {
 }
 
 /// `%windir%` from the system, not from the environment.
-fn windows_directory() -> PathBuf {
+pub(crate) fn windows_directory() -> PathBuf {
     let mut buf = [0u16; 260];
     // SAFETY: the slice gives the API its buffer and length.
     let len = unsafe { GetSystemWindowsDirectoryW(Some(&mut buf)) } as usize;
@@ -455,11 +465,11 @@ fn verify_all(
 }
 
 /// The signature status of one installed INF, for display (ARCHITECTURE.md 8.2).
-fn signature_of(inf: &Path) -> SignatureInfo {
+pub(crate) fn signature_of(inf: &Path) -> SignatureInfo {
     let oem = inf
         .file_name()
         .and_then(|n| n.to_str())
-        .is_some_and(is_oem_inf);
+        .is_some_and(is_third_party_inf);
     let catalog_signer = |catalog: &Option<String>| {
         catalog
             .as_deref()
@@ -658,12 +668,12 @@ mod tests {
 
     #[test]
     fn oem_inf_names() {
-        assert!(is_oem_inf("oem42.inf"));
-        assert!(is_oem_inf("OEM7.INF"));
-        assert!(!is_oem_inf("hdaudio.inf"));
-        assert!(!is_oem_inf("oem.inf"));
-        assert!(!is_oem_inf("oemx1.inf"));
-        assert!(!is_oem_inf("oem12.pnf"));
+        assert!(is_third_party_inf("oem42.inf"));
+        assert!(is_third_party_inf("OEM7.INF"));
+        assert!(!is_third_party_inf("hdaudio.inf"));
+        assert!(!is_third_party_inf("oem.inf"));
+        assert!(!is_third_party_inf("oemx1.inf"));
+        assert!(!is_third_party_inf("oem12.pnf"));
     }
 
     #[test]

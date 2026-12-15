@@ -3,8 +3,11 @@ import type { Device } from "../bindings/Device";
 import type { DeviceCategory } from "../bindings/DeviceCategory";
 import type { DeviceView } from "../bindings/DeviceView";
 import { CONDITION_LABELS, describeProblem, deviceConditions, isFailingDriver } from "./conditions";
-import { plural } from "./format";
+import { CHECK_META, DRIVER_WARNING_META, WINDOWS_UPDATE_ONLY, bestIsWindowsUpdateOnly } from "./search";
 import { STATUS_META, driverOrigin, signatureLabel } from "./status";
+import { tr } from "../i18n";
+
+const t = tr.devices;
 
 /** Group order of the device list. */
 export const CATEGORY_ORDER: readonly DeviceCategory[] = [
@@ -26,11 +29,11 @@ const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" })
 
 const present = (value: string | null): value is string => value !== null && value.trim() !== "";
 
-/** The class description, else the class name, else "Other devices". */
+/** The class description, else the class name, else "Diğer cihazlar". */
 export function groupHeading(device: Device): string {
   if (present(device.classDescription)) return device.classDescription;
   if (present(device.className)) return device.className;
-  return "Other devices";
+  return t.otherDevices;
 }
 
 function groupKey(device: Device): string {
@@ -91,7 +94,7 @@ export function groupDevices(views: readonly DeviceView[]): DeviceGroup[] {
     group.views.push(view);
   }
   const rank = (c: DeviceCategory) => CATEGORY_ORDER.indexOf(c);
-  // "Other devices", the catch-all for devices without a setup class, ends its category.
+  // "Diğer cihazlar", the catch-all for devices without a setup class, ends its category.
   const catchAll = (g: DeviceGroup) => (g.key === "none" ? 1 : 0);
   return [...groups.values()]
     .map((g) => ({ ...g, views: [...g.views].sort(byName) }))
@@ -131,10 +134,14 @@ function haystack(view: DeviceView): string {
       ...deviceConditions(d.state).map((condition) => condition.label),
       d.state.problem === null ? null : describeProblem(d.state.problem),
       // The driver's origin and signature, as the detail panel words them.
-      d.driver === null ? "No driver installed" : driverOrigin(d.driver.inbox),
+      d.driver === null ? t.noDriverInstalled : driverOrigin(d.driver.inbox),
       d.driver === null ? null : signatureLabel(d.driver.signature),
       d.driver?.signature?.signer,
       d.driver?.signature?.issuer,
+      // What a search added to the row: how far it got, Windows Update only, warnings.
+      CHECK_META[view.check].label,
+      bestIsWindowsUpdateOnly(view) ? WINDOWS_UPDATE_ONLY : null,
+      ...view.driverWarnings.flatMap((w) => [DRIVER_WARNING_META[w].label, DRIVER_WARNING_META[w].text]),
     ]
       .filter((part): part is string => typeof part === "string")
       .join("\n");
@@ -164,11 +171,14 @@ export function filterGroups(groups: readonly DeviceGroup[], query: string): Dev
 }
 
 /**
- * An update search has run when any device carries what only a search gives: an
- * "Up to date" or "Update available" status, or a best candidate (ARCHITECTURE.md 10.6).
+ * An update search has run when any device carries what only a search gives: a check state
+ * past "not searched", an "Up to date" or "Update available" status, or a best candidate
+ * (ARCHITECTURE.md 10.6).
  */
 export function searchHasRun(views: readonly DeviceView[]): boolean {
-  return views.some((v) => v.status === "upToDate" || v.status === "updateAvailable" || v.bestCandidate !== null);
+  return views.some(
+    (v) => v.check !== "notSearched" || v.status === "upToDate" || v.status === "updateAvailable" || v.bestCandidate !== null,
+  );
 }
 
 export interface SummarySentence {
@@ -185,24 +195,35 @@ export interface SummarySentence {
 /**
  * Inventory summary as sentences: the count, then only the non-zero findings (each with the
  * filter that lists its devices), then, until a search runs, the one note that explains why
- * no row has an update status.
+ * no row has an update status. While a search runs (`searching`), the findings it changes
+ * are left out and a note says so: the summary is a live region, and it should speak when
+ * the search ends, not at every device the search reaches.
  */
-export function inventorySummary(views: readonly DeviceView[]): SummarySentence[] {
-  if (views.length === 0) return [{ kind: "count", text: "Windows reported no devices.", filter: null }];
+export function inventorySummary(views: readonly DeviceView[], searching = false): SummarySentence[] {
+  if (views.length === 0) return [{ kind: "count", text: t.noneReported, filter: null }];
   const classes = new Set(views.map((v) => groupKey(v.device))).size;
   const sentences: SummarySentence[] = [
     {
       kind: "count",
-      text: `${plural(views.length, "device", "devices")} in ${plural(classes, "class", "classes")}.`,
+      text: t.summaryCount(views.length, classes),
       filter: null,
     },
   ];
 
-  const missing = views.filter((v) => v.status === "missingDriver").length;
+  const updates = searching ? 0 : views.filter((v) => v.status === "updateAvailable").length;
+  if (updates > 0) {
+    sentences.push({
+      kind: "finding",
+      text: t.summaryUpdates(updates),
+      filter: STATUS_META.updateAvailable.label,
+    });
+  }
+
+  const missing = searching ? 0 : views.filter((v) => v.status === "missingDriver").length;
   if (missing > 0) {
     sentences.push({
       kind: "finding",
-      text: `${missing} ${missing === 1 ? "has" : "have"} no working driver.`,
+      text: t.summaryMissing(missing),
       filter: STATUS_META.missingDriver.label,
     });
   }
@@ -211,7 +232,7 @@ export function inventorySummary(views: readonly DeviceView[]): SummarySentence[
   if (failed > 0) {
     sentences.push({
       kind: "finding",
-      text: `${plural(failed, "driver", "drivers")} failed to start.`,
+      text: t.summaryFailed(failed),
       filter: CONDITION_LABELS.failed,
     });
   }
@@ -220,12 +241,35 @@ export function inventorySummary(views: readonly DeviceView[]): SummarySentence[
   if (thirdParty > 0) {
     sentences.push({
       kind: "finding",
-      text: thirdParty === 1 ? "1 uses a third-party driver." : `${thirdParty} use third-party drivers.`,
-      filter: "Third-party",
+      text: t.summaryThirdParty(thirdParty),
+      filter: t.thirdPartyFilter,
     });
   }
 
-  if (!searchHasRun(views)) sentences.push({ kind: "note", text: "No update search has run yet.", filter: null });
+  if (searching) {
+    sentences.push({ kind: "note", text: t.summarySearching, filter: null });
+    return sentences;
+  }
+
+  // How far the last search got, stated plainly (D37, D40), never folded into a finding.
+  const notChecked = views.filter((v) => v.check === "notCheckedYet").length;
+  if (notChecked > 0) {
+    sentences.push({
+      kind: "finding",
+      text: t.summaryNotChecked(notChecked),
+      filter: CHECK_META.notCheckedYet.label,
+    });
+  }
+  const partial = views.filter((v) => v.check === "partial").length;
+  if (partial > 0) {
+    sentences.push({
+      kind: "finding",
+      text: t.summaryPartial(partial),
+      filter: CHECK_META.partial.label,
+    });
+  }
+
+  if (!searchHasRun(views)) sentences.push({ kind: "note", text: t.noSearchYet, filter: null });
   return sentences;
 }
 
@@ -273,15 +317,23 @@ export function statusNote(view: DeviceView, touchpad = false): string | null {
   switch (view.status) {
     case "noDriverNeeded":
       return view.device.driver === null
-        ? "Windows runs this device in raw mode on its parent's driver. Nothing to install."
-        : "Works with the driver that ships with Windows. Nothing to install.";
+        ? t.noteRawMode
+        : t.noteInbox;
+    case "updateAvailable":
+      return bestIsWindowsUpdateOnly(view) ? `${WINDOWS_UPDATE_ONLY}.` : null;
+    case "missingDriver":
+    case "upToDate":
+      return view.check === "partial" || view.check === "notCheckedYet" ? CHECK_META[view.check].detail : null;
     case "unknown": {
+      // Unknown after a complete check: only to-be-confirmed candidates (10.6).
+      if (view.check === "complete") return t.noteToConfirm;
+      if (view.check !== "notSearched") return CHECK_META[view.check].detail;
       const className = view.device.className?.toLowerCase();
       // D17 would call an in-box keyboard or mouse "No driver needed", but not on a touchpad.
-      if (touchpad && (className === "mouse" || className === "keyboard") && view.device.driver?.inbox === true) {
-        return "Part of the precision touchpad, whose driver may come from the PC maker, so it is not marked No driver needed. No update search has run yet.";
+      if (touchpad && (className === "mouse" || className === "keyboard") && (view.device.driver?.inbox ?? null) !== null) {
+        return t.noteTouchpad(STATUS_META.noDriverNeeded.label);
       }
-      return "No update search has run yet.";
+      return t.noSearchYet;
     }
     default:
       return null;
@@ -292,9 +344,9 @@ export function statusNote(view: DeviceView, touchpad = false): string | null {
 export function categoryNote(category: DeviceCategory): string | null {
   switch (category) {
     case "firmware":
-      return "Firmware is listed for reference. This app never updates firmware.";
+      return t.noteFirmware;
     case "software":
-      return "Software components are listed but not updated.";
+      return t.noteSoftware;
     default:
       return null;
   }

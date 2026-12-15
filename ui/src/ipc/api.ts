@@ -2,6 +2,9 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { AllowedHost } from "../bindings/AllowedHost";
 import type { AppError } from "../bindings/AppError";
+import type { AssistantEvent } from "../bindings/AssistantEvent";
+import type { AssistantRequest } from "../bindings/AssistantRequest";
+import type { AssistantStatus } from "../bindings/AssistantStatus";
 import type { Confirmation } from "../bindings/Confirmation";
 import type { DeviceDetail } from "../bindings/DeviceDetail";
 import type { DeviceId } from "../bindings/DeviceId";
@@ -14,6 +17,7 @@ import type { InventorySnapshot } from "../bindings/InventorySnapshot";
 import type { JobEvent } from "../bindings/JobEvent";
 import type { JobId } from "../bindings/JobId";
 import type { JobSummary } from "../bindings/JobSummary";
+import type { Language } from "../bindings/Language";
 import type { LinkId } from "../bindings/LinkId";
 import type { LogQuery } from "../bindings/LogQuery";
 import type { LogRecord } from "../bindings/LogRecord";
@@ -82,7 +86,20 @@ export const api = {
   getRestoreStatus: () => invoke<RestoreStatus>("get_restore_status"),
   getSettings: () => invoke<Settings>("get_settings"),
   setSettings: (settings: Settings) => invoke<Settings>("set_settings", { settings }),
+  /** The language the app is in: Settings.language, else Windows' display language. */
+  getLanguage: () => invoke<Language>("get_language"),
   getAllowlist: () => invoke<AllowedHost[]>("get_allowlist"),
   openLink: (linkId: LinkId) => invoke<void>("open_link", { linkId }),
   openLogsFolder: () => invoke<void>("open_logs_folder"),
+  // The assistant (D45). The key goes to the backend once and never comes back: the status
+  // only says whether one is stored.
+  getAssistantStatus: () => invoke<AssistantStatus>("get_assistant_status"),
+  setAssistantKey: (key: string) => invoke<AssistantStatus>("set_assistant_key", { key }),
+  clearAssistantKey: () => invoke<AssistantStatus>("clear_assistant_key"),
+  /** Resolves when the reply ends; its events stream before. */
+  assistantSend: (request: AssistantRequest, onEvent: (e: AssistantEvent) => void) =>
+    invoke<void>("assistant_send", { request, onEvent: channel(onEvent) }),
+  assistantCancel: () => invoke<void>("assistant_cancel"),
+  /** A new conversation: the backend forgets the current one. */
+  assistantReset: () => invoke<AssistantStatus>("assistant_reset"),
 } as const;

@@ -1,16 +1,17 @@
 use dm_core::{
-    candidate::{DriverCandidate, InstallMethod, PackageRef, Verdict},
-    device::ProblemCode,
+    candidate::{DriverCandidate, InstallMethod, OsLabelClass, PackageRef, Verdict},
+    device::{DriverWarning, InboxKind, ProblemCode},
     error::{AppError, ErrorCode},
     helper_proto::ToHelper,
     ids::{CandidateId, DeviceId, JobId, SourceId},
-    ipc::SearchEvent,
+    ipc::{DeviceUpdate, SearchEvent, SearchRequest},
     job::{DryRunReport, ItemOutcome, JobEvent, JobStage, JobStarted, StageEvent},
     rank::{DriverRank, MatchType, SelectionKey, verdict},
+    search::{CheckState, IdLevel, NoDriverReason, QueryRecord, StopReason},
     settings::Settings,
     signature::{SignatureInfo, SignatureKind},
     source::TrustTier,
-    system::{FormFactor, UpdatePolicy},
+    system::{FormFactor, MemoryIntegrity, UpdatePolicy},
     version::{DriverDate, DriverVersion},
 };
 
@@ -104,6 +105,11 @@ fn windows_update_only_candidates_are_never_installable() {
         verdict: Verdict::FillsMissing,
         risks: vec![],
         reasons: vec![],
+        not_applicable: None,
+        os_label_class: None,
+        hidden_by_default: false,
+        data_as_of: None,
+        checked_at: None,
     };
     assert!(offered.verdict.is_offer());
     assert!(!offered.is_installable());
@@ -138,6 +144,11 @@ fn only_candidates_a_dry_run_can_confirm_are_checkable() {
         verdict: Verdict::NeedsPackage,
         risks: vec![],
         reasons: vec![],
+        not_applicable: None,
+        os_label_class: None,
+        hidden_by_default: false,
+        data_as_of: None,
+        checked_at: None,
     };
     assert!(pending.is_checkable());
     assert!(!pending.is_installable());
@@ -190,8 +201,15 @@ fn settings_defaults_are_conservative() {
         .find(|s| s.id == SourceId::Nvidia)
         .unwrap();
     assert!(!nvidia.enabled);
-    // One entry per `SourceId`; the link-out sources start on.
-    assert_eq!(settings.sources.len(), 13);
+    // One entry per `SourceId`; the link-out sources and the Driver Store start on, the
+    // other local sources off (D24), and the Catalog gets one request at a time (D22).
+    assert_eq!(settings.sources.len(), SourceId::ALL.len());
+    assert!(settings.validate().is_ok());
+    assert_eq!(settings.catalog_concurrency, 1);
+    assert!(settings.is_enabled(SourceId::DriverStore));
+    assert!(
+        !settings.is_enabled(SourceId::WindowsOld) && !settings.is_enabled(SourceId::LocalFolder)
+    );
     for id in [SourceId::Acer, SourceId::Msi, SourceId::Surface] {
         assert!(settings.sources.iter().any(|s| s.id == id && s.enabled));
     }
@@ -324,4 +342,104 @@ fn wire_format_is_stable() {
         serde_json::to_string(&hello).unwrap(),
         r#"{"type":"hello","protocol":1,"nonce":"n"}"#
     );
+}
+
+#[test]
+fn phase3_wire_format_is_stable() {
+    assert_eq!(
+        serde_json::to_string(&SourceId::DriverStore).unwrap(),
+        r#""driver-store""#
+    );
+    assert_eq!(
+        serde_json::to_string(&SourceId::WindowsOld).unwrap(),
+        r#""windows-old""#
+    );
+    assert_eq!(
+        serde_json::to_string(&SourceId::LocalFolder).unwrap(),
+        r#""local-folder""#
+    );
+    assert_eq!(
+        serde_json::to_string(&InboxKind::BasicDisplay).unwrap(),
+        r#""basicDisplay""#
+    );
+    assert_eq!(
+        serde_json::to_string(&InboxKind::DeviceSpecific).unwrap(),
+        r#""deviceSpecific""#
+    );
+    assert_eq!(
+        serde_json::to_string(&MemoryIntegrity::NotRunning).unwrap(),
+        r#""notRunning""#
+    );
+    assert_eq!(
+        serde_json::to_string(&OsLabelClass::Legacy81).unwrap(),
+        r#""legacy81""#
+    );
+    assert_eq!(
+        serde_json::to_string(&OsLabelClass::PreVista).unwrap(),
+        r#""preVista""#
+    );
+    assert_eq!(
+        serde_json::to_string(&TrustTier::LocalCopy).unwrap(),
+        r#""localCopy""#
+    );
+    assert_eq!(
+        serde_json::to_string(&InstallMethod::LocalPackage).unwrap(),
+        r#""localPackage""#
+    );
+    assert_eq!(
+        serde_json::to_string(&DriverWarning::DriverPolicy2026).unwrap(),
+        r#""driverPolicy2026""#
+    );
+
+    let update = DeviceUpdate {
+        device_id: DeviceId::from("d"),
+        status: dm_core::device::DeviceStatus::Unknown,
+        check: CheckState::NotCheckedYet,
+        no_driver_reason: Some(NoDriverReason::InboxIsBest),
+        best_candidate: None,
+        best_candidate_installable: false,
+    };
+    assert_eq!(
+        serde_json::to_value(SearchEvent::DeviceUpdated(update)).unwrap(),
+        serde_json::json!({
+            "kind": "deviceUpdated",
+            "data": {
+                "deviceId": "d",
+                "status": "unknown",
+                "check": "notCheckedYet",
+                "noDriverReason": "inboxIsBest",
+                "bestCandidate": null,
+                "bestCandidateInstallable": false
+            }
+        })
+    );
+
+    let query = QueryRecord {
+        level: IdLevel::WithoutRevision,
+        id: r"PCI\VEN_10EC&DEV_8168&SUBSYS_11111111".into(),
+        partition: Some(r#""Windows 10""#.into()),
+        reported_total: Some(1000),
+        rows: 25,
+        capped: true,
+        cached: false,
+        at: "2026-12-10T10:00:00Z".into(),
+    };
+    let value = serde_json::to_value(&query).unwrap();
+    assert_eq!(value["level"], "withoutRevision");
+    assert_eq!(value["reportedTotal"], 1000);
+    assert_eq!(value["partition"], r#""Windows 10""#);
+
+    assert_eq!(
+        serde_json::to_string(&StopReason::OutOfTime).unwrap(),
+        r#""outOfTime""#
+    );
+    let request: SearchRequest = serde_json::from_value(serde_json::json!({
+        "devices": null,
+        "sources": ["driver-store"],
+        "searchDeeper": true
+    }))
+    .unwrap();
+    assert_eq!(request.sources, Some(vec![SourceId::DriverStore]));
+    assert!(request.search_deeper);
+    assert!(!SearchRequest::default().search_deeper);
 }

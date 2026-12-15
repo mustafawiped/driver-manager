@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import { tr } from "../i18n";
 import type { SummarySentence } from "../lib/devices";
 
 interface InventorySummaryProps {
@@ -28,7 +29,7 @@ export function InventorySummary({ sentences, onFilter }: InventorySummaryProps)
             <button
               type="button"
               className="summary-link"
-              title="Show only these devices"
+              title={tr.devices.showOnlyThese}
               onClick={() => onFilter(filter)}
             >
               {text}

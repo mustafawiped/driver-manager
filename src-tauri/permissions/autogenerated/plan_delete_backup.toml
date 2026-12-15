@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-plan-delete-backup"
+description = "Enables the plan_delete_backup command without any pre-configured scope."
+commands.allow = ["plan_delete_backup"]
+
+[[permission]]
+identifier = "deny-plan-delete-backup"
+description = "Denies the plan_delete_backup command without any pre-configured scope."
+commands.deny = ["plan_delete_backup"]

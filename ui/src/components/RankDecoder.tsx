@@ -1,5 +1,6 @@
 import type { DriverRank } from "../bindings/DriverRank";
 import type { SignatureKind } from "../bindings/SignatureKind";
+import { tr } from "../i18n";
 import { decodeRank, type RankFieldKey } from "../lib/rank";
 import { KeyValue, KeyValueList } from "./KeyValue";
 import { MachineText } from "./MachineText";
@@ -40,17 +41,17 @@ export function RankDecoder({ rank, hardwareIds, compatibleIds, signatureKind }:
 
   return (
     <>
-      <RegisterMap raw={decoded.hex} cells={cells} label="Fields of the driver rank" />
+      <RegisterMap raw={decoded.hex} cells={cells} label={tr.decoders.rankFields} />
       <p className="rank-sentence">{decoded.sentence}</p>
       <KeyValueList className="rank-match">
-        <KeyValue label="Matched ID">
+        <KeyValue label={tr.decoders.matchedId}>
           {decoded.matchedId !== null ? (
             <span className="mono">
               <MachineText text={decoded.matchedId} />
             </span>
           ) : (
             <span className="kv-none">
-              {decoded.list === null ? "No ID list for this match type" : "Not in the device's ID lists"}
+              {decoded.list === null ? tr.decoders.noIdList : tr.decoders.notInLists}
             </span>
           )}
         </KeyValue>

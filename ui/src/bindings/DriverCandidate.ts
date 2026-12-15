@@ -5,6 +5,8 @@ import type { DeviceId } from "./DeviceId";
 import type { DriverRank } from "./DriverRank";
 import type { InstallMethod } from "./InstallMethod";
 import type { MatchInfo } from "./MatchInfo";
+import type { NotApplicableReason } from "./NotApplicableReason";
+import type { OsLabelClass } from "./OsLabelClass";
 import type { PackageRef } from "./PackageRef";
 import type { Reason } from "./Reason";
 import type { RiskFlag } from "./RiskFlag";
@@ -24,14 +26,20 @@ osApplicability: string | null, arch: Arch | null,
  */
 infClass: string | null, 
 /**
- * WUA `BrowseOnly`: an optional update.
+ * WUA `BrowseOnly`: an optional update, shown as "Optional update from Windows Update"
+ * (D34).
  */
 optional: boolean, package: PackageRef | null, installMethod: InstallMethod, 
 /**
- * Before download: what the source guarantees. After a dry run: the verified kind
- * (`DryRunReport::signature`).
+ * Before download: what the source guarantees (for the Driver Store: the INF's checked
+ * signature). After a dry run: the verified kind (`DryRunReport::signature`).
  */
-signature: SignatureKind, estimatedRank: DriverRank | null, 
+signature: SignatureKind, 
+/**
+ * An estimate from the matched ID (10.2), or, for a `DriverStore` candidate, the rank
+ * Windows itself computed, which makes its verdict definitive (9.12).
+ */
+estimatedRank: DriverRank | null, 
 /**
  * After a dry run: `DryRunReport::verdict`.
  */
@@ -43,4 +51,30 @@ risks: Array<RiskFlag>,
 /**
  * Most important first.
  */
-reasons: Array<Reason>, };
+reasons: Array<Reason>, 
+/**
+ * Set exactly when `verdict` is `NotApplicable`.
+ */
+notApplicable: NotApplicableReason | null, 
+/**
+ * The Catalog label class (D22); `None` for other sources.
+ */
+osLabelClass: OsLabelClass | null, 
+/**
+ * Listed only in the device's all-candidates view, never preselected and never the
+ * best candidate: a possibly withdrawn driver (D34), a `BuiltForOlderWindows` one when
+ * an unflagged candidate for the device passes every check (D23), or a `NotApplicable`
+ * one.
+ */
+hiddenByDefault: boolean, 
+/**
+ * RFC 3339 UTC time of the source data this candidate rests on (D39 "data as of"): the
+ * search time, or for a cached Catalog answer the time it was fetched.
+ */
+dataAsOf: string | null, 
+/**
+ * RFC 3339 UTC time a dry run on this PC confirmed `verdict` with the ranking oracle
+ * (ARCHITECTURE.md 7.3): the verdict is then Windows' own, not an estimate from the
+ * source's data. `None` until a dry run checks the candidate.
+ */
+checkedAt: string | null, };

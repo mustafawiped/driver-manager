@@ -1,0 +1,89 @@
+# CI (ARCHITECTURE.md section 20). Windows only: the app, the helper and every live
+# platform API are Windows-specific. Live tests stay #[ignore]d; no test touches the network.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust toolchain (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      # externalBin must exist before src-tauri builds (section 22).
+      - name: Build the helper
+        shell: pwsh
+        run: ./scripts/build-helper.ps1
+
+      - name: Helper imports no VCRUNTIME (section 4.3)
+        shell: pwsh
+        run: ./scripts/check-helper-imports.ps1
+
+      - name: UI dependencies
+        run: npm ci --prefix ui
+
+      # src-tauri embeds ui/dist; build it before clippy and the tests.
+      - name: UI build
+        run: npm --prefix ui run build
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Tests
+        run: cargo test --workspace
+
+      - name: Bindings are committed (CONTRACTS.md section 2)
+        run: git diff --exit-code -- ui/src/bindings
+
+      - name: UI tests
+        run: npm --prefix ui test
+
+      - name: npm audit
+        run: npm audit --prefix ui --omit=dev --audit-level=high
+
+      # cargo-deny-action is a Docker action, which Windows runners cannot run.
+      - name: cargo deny
+        run: |
+          cargo install cargo-deny --locked
+          cargo deny check advisories licenses bans sources
+
+      - name: Tauri CLI
+        run: cargo install tauri-cli --version "^2.13" --locked
+
+      # Unsigned unless the signing secrets exist (D11); see scripts/sign.ps1.
+      - name: MSI
+        shell: pwsh
+        env:
+          DM_SIGN_THUMBPRINT: ${{ secrets.DM_SIGN_THUMBPRINT }}
+        run: cargo tauri build --bundles msi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: msi
+          path: target/release/bundle/msi/*.msi
+          if-no-files-found: error

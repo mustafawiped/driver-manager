@@ -9,11 +9,14 @@ Phase 1 deliverable, for review. Companion documents:
   2026-12-07 from official documentation, vendor pages and tests on this
   machine (Windows 11 build 26200).
 
-> **Status (2026-12-10): Phase 2 built.** Hardware detection is implemented,
-> compiled and tested (README.md). The decisions D1-D21 in section 1 were
+> **Status (2026-12-11): Phase 2 built; Phase 3 in progress.** Hardware detection is
+> implemented, compiled and tested (README.md). The decisions D1-D21 in section 1 were
 > accepted as recommended on 2026-12-08. On 2026-12-10 the user accepted Phase 2,
 > its four design changes, and the decisions D22-D44 (research/legacy_decisions.md)
-> as recommended. Phase 3 is in progress.
+> as recommended. This document now describes the Phase 3 parts of D22-D44
+> (docs/PHASE3_PLAN.md section 2), and section 3 records the Phase 3 prototype
+> results of 2026-12-10. Phase 3 stage 1 (contracts in `dm-core`, CONTRACTS.md) is
+> built; stage 2 builds the sources and the search against them.
 
 Evidence tags used throughout:
 
@@ -150,18 +153,20 @@ that apply to this PC, including drivers targeted at this PC's maker
 both.
 
 - **WUA search** is the primary Microsoft source. It runs unelevated.
-- **A Catalog adapter** in the fragile module has two jobs. First, it finds the
-  HTTPS download URL and the SHA-256 for a WUA result, by update ID. That a WUA
-  update ID equals the Catalog's ID is [unverified]. Second, it searches by
-  hardware ID for packages that WUA does not offer to this PC. Those carry the
+- **A Catalog adapter** in the fragile module has two jobs. First, it tries to
+  find the HTTPS download URL and the SHA-256 for a WUA result, by update ID.
+  The Phase 3 prototype showed that this usually fails: Windows Update's
+  targeted shipments are not public Catalog entries (section 3). Second, and
+  more important, it searches by hardware ID for public packages (D22). Those carry the
   risk flag "not offered by Windows Update", because Catalog packages can be
   meant for other manufacturers' computers. The adapter is on by default,
   because the spec names the Catalog first.
 - While the Catalog source is on, the search looks up each WUA result in the
   Catalog right away, by update ID. That lookup fetches metadata only; the
   download comes later (section 9.2). A WUA result with no public Catalog
-  entry (the Catalog answers HTTP 302), or any WUA result while the Catalog
-  source is off, gets the install method `WindowsUpdateOnly`. It is shown as
+  entry (the Catalog answers HTTP 302, which the prototype saw for every WUA
+  result on this PC), or any WUA result while the Catalog source is off, gets
+  the install method `WindowsUpdateOnly`. It is shown as
   "available through Windows Update", with instructions to install it from
   Windows Settings, and has no checkbox and no Check button. The app does not
   download it through WUA: WUA fetches content from Microsoft's CDN over
@@ -373,7 +378,7 @@ one more dialog after the UAC prompt.
 
 | Spec says | This design | Why |
 | --- | --- | --- |
-| Sources in priority order: "Microsoft Update Catalog / Windows Update" first | WUA search first, Catalog for URLs, hashes and Catalog-only finds (D2) | WUA is the only official Microsoft API |
+| Sources in priority order: "Microsoft Update Catalog / Windows Update" first | WUA search first, Catalog for URLs, hashes and Catalog-only finds (D2); the packages already in this PC's Driver Store are a source too, ranked by Windows itself (D24, 9.12) | WUA is the only official Microsoft API; a driver already on the PC needs no download |
 | "HTTPS only, official vendor domains only. Keep an allow-list in config." | Allow-list in `crates/dm-sources/allowlist.json`, parsed with `serde_json` and compiled in with `include_str!`, shown read-only in the UI; exact host match; every redirect hop re-checked | A config file in the repository is reviewable; a runtime-editable file in the user profile would let malware widen it |
 | "HTTPS only" | Catalog downloads use only the two CDN hosts that answered over HTTPS; legacy `download.windowsupdate.com` links, `http` or `https`, are rewritten to `https://catalog.s.download.windowsupdate.com`; no HTTP fallback | That host failed over HTTPS [de facto, research/mscatalog_wua.md]. If Microsoft drops HTTPS there, Catalog downloads fail closed |
 | "Rank candidates the way Windows does: exact Hardware ID before Compatible ID, then OS version/architecture fit, signature, date and version" | Windows' real rule through the SetupAPI oracle (D1) | The listed order is not Windows' order |
@@ -387,7 +392,7 @@ one more dialog after the UAC prompt.
 | "Report keyboards and mice as no driver needed" | Rule D17; touchpads excluded | Precision touchpads often need OEM drivers |
 | "OEM support sites (Dell, HP, Lenovo, ASUS...)" | Dell and HP automated; Lenovo automated as a fragile source; ASUS, Acer, MSI, Surface link-out (D4) | No official machine-readable source for the others |
 | "Chip vendors ... official endpoints only" | NVIDIA fragile and off; AMD, Intel, Realtek link-out (D3) | No official endpoints exist; downloads are behind license or CAPTCHA gates |
-| "the `windows` crate for SetupAPI / CfgMgr32 / WMI" | `windows` 0.62; WMI only for the restore-point list (D18) | Registry and SMBIOS cover system identity |
+| "the `windows` crate for SetupAPI / CfgMgr32 / WMI" | `windows` 0.62; WMI only for the restore-point list (D18) and the memory integrity state (D28, 8.4) | Registry and SMBIOS cover system identity |
 | "Packaging (MSI via Tauri bundler)" | Per-machine MSI only (D10), signed (D11) | Elevating binary must sit in an admin-only folder |
 
 ## 3. Facts the design rests on
@@ -400,7 +405,7 @@ one more dialog after the UAC prompt.
 | Problem codes 1, 18, 28 mean a missing driver; 10, 31, 37, 39, 43 a failing one; 22 disabled; 52 a signature problem | [verified] | enumeration.md Q3 |
 | Rank layout `0xSSGGTHHH`, lower is better; ties: newest date, then highest version | [verified] | ranking.md Q1a, Q2 |
 | Under the default AllSigningEqual policy, trusted signers show `SS = 0x00` | [de facto] observed on 79 devices | ranking.md Q1b, Q5, Q6a |
-| SetupAPI ranks a candidate INF for a device without elevation (`DI_ENUMSINGLEINF`, `SetupDiBuildDriverInfoList`) | [de facto] observed on one build; privilege requirement undocumented | ranking.md Q4a |
+| SetupAPI ranks a candidate INF for a device without elevation (`DI_ENUMSINGLEINF`, `SetupDiBuildDriverInfoList`) | [verified locally, 2026-12-13]: unelevated, the `dm-windows` oracle ranked each of 145 present devices' in-box INF exactly as the installed rank (145 of 145); privilege requirement still undocumented | ranking.md Q4a; dm-windows oracle live test |
 | `SetupVerifyInfFileW` reports signer score, signer and catalog, unelevated | [verified] | enumeration.md Q4a |
 | `DiInstallDriverW` stages a package and installs it on every present device it matches better; it returns TRUE even when it only staged | [verified] | verify_install.md Q3 |
 | `DiRollbackDriver` keeps at most one backup, set only after a successful install | [verified] | verify_install.md Q3d |
@@ -412,11 +417,17 @@ one more dialog after the UAC prompt.
 | Cross-signed kernel drivers lose trust under the 2026 kernel policy | [verified], policy still being revised | chip_vendors.md |
 | WUA search works for standard users; Download needs Administrators or Power Users; Install needs Administrators | [verified] by documentation; filtered admin tokens untested | mscatalog_wua.md Q4, Q5 |
 | WUA returns no driver version; the version comes from the INF | [verified] | mscatalog_wua.md Q5 |
-| A WUA search with `ssWindowsUpdate`, without registering the Microsoft Update service, returns driver updates for this PC | [unverified] inference; no local scan was run | mscatalog_wua.md Q5b, design implications |
-| The Catalog has no API; `Search.aspx`, `ScopedViewInline.aspx` and `DownloadDialog.aspx` behave as described in section 9.2 | [de facto] | mscatalog_wua.md Q2 |
-| `DownloadDialog.aspx` returns `files[j].sha256` (base64), equal to the file's SHA-256 | [unverified]: seen in page markup only; no open-source tool reads it; never compared with a downloaded file. Phase 4 checks it against a downloaded CAB before relying on it | mscatalog_wua.md Q2c, risks |
+| A WUA search with `ssWindowsUpdate`, without registering the Microsoft Update service, returns driver updates for this PC | [verified locally, 2026-12-10]: `IsInstalled=0 and Type='Driver' and IsHidden=0` returned 1 update in 38 s (an MSI firmware update, class Firmware); no service was registered | PHASE3_PLAN.md 1; mscatalog_wua.md Q5b |
+| The Catalog has no API; `Search.aspx`, `ScopedViewInline.aspx` and `DownloadDialog.aspx` behave as described in section 9.2 | [de facto]; page shapes [verified locally, 2026-12-10], kept as parser fixtures in `crates/dm-sources/tests/fixtures/catalog/` | PHASE3_PLAN.md 1; mscatalog_wua.md Q2 |
+| A Catalog search for a plain `VEN&DEV` ID is capped at 1000 rows ("1 - 25 of 1000 (page 1 of 40)") | [verified locally, 2026-12-10]; so capped lists are split by OS label (D22, 9.2) | PHASE3_PLAN.md 1 |
+| `DownloadDialog.aspx` (POST) answers 200 with `downloadInformation[0].files[j].url`, `.digest` (base64 SHA-1), `.sha256` (base64 SHA-256) and `.fileName` | [verified locally, 2026-12-10], URL on `catalog.s.download.windowsupdate.com` | PHASE3_PLAN.md 1; mscatalog_wua.md Q2c |
+| `files[j].sha256` equals the downloaded file's SHA-256 | [unverified]: never compared with a downloaded file. Phase 4 checks it against a downloaded CAB before relying on it | mscatalog_wua.md Q2c, risks |
 | `catalog.s.download.windowsupdate.com` and `catalog.sf.dl.delivery.mp.microsoft.com` serve over HTTPS | [de facto] | mscatalog_wua.md Q2d |
-| A WUA update ID equals the Catalog's update ID | [unverified] | mscatalog_wua.md risks |
+| A WUA update ID resolves through the Catalog's `DownloadDialog.aspx` | No [verified locally, one PC, 2026-12-10]: 10 of 10 driver update IDs from the Windows Update history, and the 1 pending one, got HTTP 302 to `ErrorInline.aspx`. The same Realtek driver version (1168.26.50.2025) is public under 282 other Catalog IDs, none equal to Windows Update's. WUA results are therefore `WindowsUpdateOnly` (9.2), and the hardware-ID search finds the public packages | PHASE3_PLAN.md 1 |
+| `DEVPKEY_Device_GenericDriverInstalled` (pid 18 of `{a8b865dd-...}`) is readable unelevated; absent means not generic | [verified locally, 2026-12-11]: on this PC 22 of 184 present devices report it true, the rest do not have it | dm-windows live tests |
+| Memory integrity running state: WMI `Win32_DeviceGuard.SecurityServicesRunning`, `CI\State\HVCIEnabled` and `NtQuerySystemInformation(SystemCodeIntegrityInformation)` are readable unelevated and agree | [verified locally, 2026-12-11] (all three say running on this PC); Windows 10 untested | D28; dm-windows `hvci` live test |
+| A standard user can build a device's compatible-driver list from the Driver Store (`DI_FLAGSEX_SEARCH_PUBLISHED_INFS`) and stop it with `SetupDiCancelDriverInfoSearch` | [verified locally, 2026-12-13] unelevated with a filtered admin token; a standard-user account was not tested. 195 of 195 devices with a driver got a list with the installed node at the recorded rank (median 26 ms cold, 7-8 ms warm); a cancel from another thread ended 166 of 198 running builds with `ERROR_CANCELLED` | D24; dm-windows live tests |
+| `IUpdateSearcher::BeginSearch` accepts an empty completion callback | No [verified locally, 2026-12-13]: `E_POINTER` (0x80004003); a callback object is needed. A search started right after an aborted one took 116 s instead of 32 s | dm-windows WUA live tests |
 | Dell `CatalogIndexPC.cab` on `downloads.dell.com` carries an Authenticode-in-CAB signature block, signer CN=Dell Technologies Inc. | [verified] block and signer seen in the header; [unverified] that it validates (no full CAB fetched); Dell documents a signature only for DriverPackCatalog.cab | oem_sources.md DELL-1, DELL-4 |
 | `dl.dell.com` returns 403 to non-browser clients | [verified] | oem_sources.md DELL-1, ALLOW-1 |
 | HP reference files at `hpia.hpcloud.hp.com/ref/<platform>/<platform>_64_<10.0 or 11.0>.<osver>.cab` | [verified] by HP's guide; contents not inspected | oem_sources.md HP |
@@ -575,7 +586,9 @@ before it changes anything (D21, section 13).
 - The helper never builds a path it writes to or deletes from a field it
   received. It names its staging, vendor and backup directories with its own
   UUIDs and item indexes; `job_id` is a log field only.
-- The helper refuses jobs whose protocol version differs from its own.
+- The helper refuses jobs whose protocol version differs from its own. Version
+  2 added `HelperJob.language`: the helper shows its dialogs and writes its
+  outcome texts in the app's language (section 19).
 - x86_64 build only; driver install APIs fail under WOW64.
 - One job per process; the helper exits after sending the result.
 
@@ -617,10 +630,10 @@ flowchart TB
 
 | Crate | Kind | Responsibility | Rules |
 | --- | --- | --- | --- |
-| `dm-core` | lib | Domain types, IPC contracts, traits (`DriverSource`, `HardwareInventory`, `PackageVerifier`, `RankingOracle`, `RestorePoints`, `DriverInstaller`, `HelperLauncher`, `VendorExtractor`), the PnP selection rule, error mapping | `#![forbid(unsafe_code)]`, no I/O, no OS dependencies. CONTRACTS.md is its source |
+| `dm-core` | lib | Domain types, IPC contracts, traits (`DriverSource` with its `SearchSink`, `HardwareInventory`, `WindowsUpdateAgent`, `DriverStoreSearch`, `PackageVerifier`, `RankingOracle`, `RestorePoints`, `DriverInstaller`, `HelperLauncher`, `VendorExtractor`), the PnP selection rule, search coverage and no-driver reasons (`search` module), error mapping | `#![forbid(unsafe_code)]`, no I/O, no OS dependencies. CONTRACTS.md is its source |
 | `dm-net` | lib | `reqwest` client that enforces HTTPS and the allow-list on every hop, size caps, timeouts, streaming SHA-256, resumable downloads, conditional-GET cache | No `unsafe` |
-| `dm-windows` | lib | All Win32 FFI: CfgMgr32 enumeration, property decoder, SetupAPI oracle and INF signature, WinVerifyTrust and catalogs, WUA COM, System Restore, install and rollback, `pnputil` wrapper, named pipes, elevation, Job Objects, registry and SMBIOS, ACL checks | The only crate with `unsafe`; every `unsafe` block carries a `// SAFETY:` comment. `cfg(windows)` |
-| `dm-sources` | lib | One `DriverSource` per source, the compiled-in allow-list, link tables. `fragile/` holds every undocumented endpoint (Catalog, NVIDIA, Lenovo) | Sources receive an allow-list-enforcing client and a `PackageVerifier`. Sources build URLs from device data only with the patterns given in section 9, each with its evidence tag. Every value is checked against its expected shape before use (an HP platform ID is 4 hex digits, a Lenovo machine type 4 letters or digits, an NVIDIA `pfid`/`osID` a decimal number from the lookup table) and percent-encoded |
+| `dm-windows` | lib | All Win32 FFI: CfgMgr32 enumeration, property decoder, in-box driver kinds (D31), memory integrity (D28), SetupAPI oracle, Driver Store list and INF signature, WinVerifyTrust and catalogs, WUA COM, System Restore, install and rollback, `pnputil` wrapper, named pipes, elevation, Job Objects, registry and SMBIOS, ACL checks | The only crate with `unsafe`; every `unsafe` block carries a `// SAFETY:` comment. `cfg(windows)` |
+| `dm-sources` | lib | One `DriverSource` per source, the compiled-in allow-list, link tables. `fragile/` holds every undocumented endpoint (Catalog, NVIDIA, Lenovo) | Sources receive an allow-list-enforcing client and a `PackageVerifier`; the WUA and Driver Store sources receive the `WindowsUpdateAgent` and `DriverStoreSearch` traits, so they do not depend on how `dm-windows` implements them. Sources build URLs from device data only with the patterns given in section 9, each with its evidence tag. Every value is checked against its expected shape before use (an HP platform ID is 4 hex digits, a Lenovo machine type 4 letters or digits, an NVIDIA `pfid`/`osID` a decimal number from the lookup table) and percent-encoded |
 | `dm-pipeline` | lib | Inventory and status, search fan-out, de-duplication, matching and explanations, plans and fingerprints, jobs (download, verify, extract, rank, run the helper), history reading, settings, cache | Platform access only through `dm-core` traits, including `HelperLauncher` (starts the helper for one `HelperJob`, streams the `FromHelper` events, honours cancellation, returns a `HelperResult`) and `VendorExtractor` (runs one signed EXE with fixed arguments into an empty directory, with a timeout). It is testable with fakes and has no direct dependency on `dm-windows`; it reaches it only through `dm-sources` (diagram above) |
 | `dm-helper` | bin | The elevated executor: hardening, pipe session, staging copy, verification, its own confirmation dialog (D21), restore point, backup, install, vendor installers, rollback, backup deletion, history append | Its own Cargo package with a `requireAdministrator` manifest embedded by `embed-resource` 3 |
 | `src-tauri` | bin | `driver-manager.exe`: Tauri builder, commands, state, logging, capabilities. The composition root: it builds the `dm-windows` implementations of the `dm-core` traits and hands them to `dm-pipeline` | Commands are thin: validate, call `dm-pipeline`, map errors |
@@ -652,7 +665,7 @@ driver-manager/
                        wua,restore,install,pnputil,pipe,elevate,jobobject,sysinfo,
                        policy,acl,shell}.rs
     dm-sources/   allowlist.json
-                  src/{lib,registry,allowlist,windows_update,dell,hp,links}.rs
+                  src/{lib,registry,allowlist,windows_update,driver_store,offer_history,dell,hp,links}.rs
                   src/fragile/{mod,ms_catalog,nvidia,lenovo}.rs
                   tests/fixtures/   saved responses for parser tests
     dm-pipeline/  src/{lib,inventory,status,search,dedupe,matching,explain,plan,
@@ -819,12 +832,12 @@ sequenceDiagram
   participant Win as dm-windows
   UI->>App: scan_devices(options)
   App->>Win: system_info() [spawn_blocking]
-  Win-->>App: SystemInfo (registry, SMBIOS, policy)
+  Win-->>App: SystemInfo (registry, SMBIOS, policy, memory integrity)
   App->>Win: devices(options) [spawn_blocking]
-  Win-->>App: Vec<Device> (CfgMgr32 + properties)
+  Win-->>App: Vec<Device> (CfgMgr32 + properties, in-box kind)
   App->>Win: INF signature status, cached per INF
-  App->>App: status per device (Unknown, MissingDriver, NoDriverNeeded)
-  App-->>UI: InventorySnapshot
+  App->>App: status per device (Unknown, MissingDriver, NoDriverNeeded), driver warnings (D29)
+  App-->>UI: InventorySnapshot (every device "not searched")
 ```
 
 ### 7.2 Search
@@ -836,34 +849,47 @@ sequenceDiagram
   participant S as DriverSource (each enabled, applicable)
   participant C as Catalog adapter (fragile)
   UI->>P: search_updates(request, channel)
-  loop each source, at most 4 at once
+  P->>P: search policy and device priority order (17)
+  par each source, with its own budget (17)
     P-->>UI: SourceStarted
-    P->>S: search(system, devices)
-    S-->>P: Vec<CandidateDraft>
-    opt S is Windows Update
-      loop each WUA draft, if the Catalog source is on
+    P->>S: search(query with devices and budget, sink)
+    loop each device, in priority order, until the budget runs out
+      S-->>P: sink.device_done(drafts, coverage)
+      opt S is Windows Update and the Catalog source is on
         P->>C: resolve_package(source_key), metadata only
         C-->>P: Ok(Some(package)), Ok(None) or Err
       end
-      P->>P: Ok(None) or Catalog off gives WindowsUpdateOnly (9.2)
+      P->>P: de-duplicate, pre-screen, explain, no-driver reason
+      P-->>UI: DeviceUpdated (status, check state, best candidate, no-driver reason)
     end
-    P->>P: de-duplicate, pre-screen, explain
-    P-->>UI: SourceFinished(report)
-    P-->>UI: DeviceUpdated (status, best candidate, whether it is installable)
+    S-->>P: SearchOutcome (stopped or complete, data as of)
+    P-->>UI: SourceFinished(report with coverage)
   end
   P-->>UI: SearchSummary
 ```
 
 `search_updates` returns `InvalidInput` until the user has accepted the
 first-run privacy notice (D14). The fan-out leaves out `NoDriverNeeded`
-devices (D17), so they never get candidates.
+devices (D17), so they never get candidates. It also applies the search policy
+for drivers that ship with Windows (D31, 9.2) and the skip list of section 17.
 
-Right after the WUA search, `dm-pipeline` asks the Catalog adapter to
+Results stream per device, not per source (D37). Each source hands a device to
+the pipeline as soon as it is done with it, and the UI gets a `DeviceUpdated`
+for it at once; a device can get one per source. Each device shows how far the
+search got (`CheckState`): "not checked yet" until a source reaches it,
+"search incomplete" when a source did not finish for it, and a final answer
+only when every planned source did. A source whose budget runs out keeps what
+it delivered; the devices it did not reach stay "not checked yet", never "no
+driver".
+
+When a WUA device result arrives, `dm-pipeline` asks the Catalog adapter to
 `resolve_package` each WUA draft by its update ID (`source_key`). The lookup
 fetches metadata only, the file URL and digests, so it is part of the search.
 The download comes later, in a job (7.3). A WUA draft with no public Catalog
 entry, or every WUA draft while the Catalog source is off, becomes
-`WindowsUpdateOnly` (9.2).
+`WindowsUpdateOnly` (9.2). The prototype found no public entry for any WUA
+result on this PC (section 3), so most WUA results end as `WindowsUpdateOnly`;
+the Catalog's own hardware-ID search finds the public packages.
 
 ### 7.3 Plan, dry run and execute
 
@@ -973,7 +999,8 @@ prompt and the helper's own dialog (section 12.4).
 
 ## 8. Hardware detection
 
-Phase 2. Everything here runs unelevated.
+Phase 2, with two Phase 3 additions: the in-box driver kinds (D31) and the
+memory integrity state (D28). Everything here runs unelevated.
 
 ### 8.1 Enumeration
 
@@ -1017,7 +1044,7 @@ Phase 2. Everything here runs unelevated.
 | `state` | `DEVPKEY_Device_DevNodeStatus`; `ProblemCode` and `ProblemStatus` only when `DN_HAS_PROBLEM` (0x400) is set; `hidden` from `DN_NO_SHOW_IN_DM` (0x40000000); `raw_device_ok` from `DEVPKEY_Device_Capabilities` & `CM_DEVCAP_RAWDEVICEOK` (0x40). Disconnected devices carry no problem code, where Device Manager shows code 45 |
 | `driver.inf_name`, `inf_section`, `version`, `date`, `provider`, `description` | `DriverInfPath`, `DriverInfSection`, `DriverVersion`, `DriverDate` (FILETIME), `DriverProvider`, `DriverDesc` |
 | `driver.matching_device_id`, `driver.rank` | `MatchingDeviceId`, `DriverRank` |
-| `driver.inbox` | INF name is not `oem<N>.inf` |
+| `driver.inbox` | `None` for an `oem<N>.inf`; else one of three kinds (D31, `InboxKind::classify`): `BasicDisplay` when the INF is `display.inf` or the section is `MSBDA` (Microsoft Basic Display Adapter, matched on `PCI\CC_0300` and `PCI\CC_0301`); `Generic` when `DEVPKEY_Device_GenericDriverInstalled` (BOOLEAN, pid 18) is true, or the matched ID is one of the device's compatible IDs; `DeviceSpecific` when the matched ID is one of its hardware IDs. Without a matched ID the rank's match type decides (compatible-ID types are generic). With no evidence at all the driver is called device-specific, never generic. Read at every scan: cumulative updates can remove in-box drivers. D31 named three separate fields; one field with three kinds says the same and cannot contradict itself |
 | `driver.signature` | `SetupVerifyInfFileW` on `%windir%\INF\<inf_name>`, once per INF, cached by name and file time; TRUE with a signer score and FALSE with `0xE0000241` or `0xE0000242` (Authenticode-signed) are both decoded. A check that ran and failed is `Unsigned` (no signature; an unusable catalog on an `oem<N>.inf`) or `Untrusted` (broken or untrusted signature, including NTSTATUS `0xC000A000`); `Unknown` means only that the check could not run (I/O, INF syntax, revocation or provider errors) and is not cached. An in-box INF whose named catalog is missing (`0x80092003`) is looked up by file hash in the system catalog database (`CryptCATAdmin*`, then `WinVerifyTrust` with `WTD_CHOICE_CATALOG`). An `oem<N>.inf` is never reported as `Inbox`, even with `SIGNERSCORE_INBOX`: its tier comes from the catalog EKUs. Unreadable EKUs give the weaker tier, `Attestation` |
 
 `Win32_PnPSignedDriver` (about 5 seconds per query) stays out of the scan; it is
@@ -1025,8 +1052,10 @@ a diagnostics fallback only.
 
 ### 8.3 Device status before any search
 
-- `MissingDriver`: problem code 1, 18 or 28, or no driver on a device that
-  does not run without one.
+- `MissingDriver`: problem code 1, 18 or 28, no driver on a device that
+  does not run without one, or Microsoft Basic Display (`InboxKind::BasicDisplay`,
+  D31): it gives limited resolution and no acceleration, so the device lacks its
+  real driver.
 - `NoDriverNeeded`: rule D17, and devices that run without a driver: no driver,
   the raw-mode capability `CM_DEVCAP_RAWDEVICEOK` (0x40) set in
   `DEVPKEY_Device_Capabilities` (`DevNodeState::raw_device_ok`), and no problem
@@ -1041,6 +1070,18 @@ a diagnostics fallback only.
 - Problem codes 10, 31, 37, 39, 43 (failing driver) and 52 (signature problem)
   show as a warning on the device, whatever its badge.
 - Problem code 22 (disabled): never updated, shown as disabled.
+- D17 counts any driver that ships with Windows (`InstalledDriver::inbox` is
+  `Some`), whichever of the three kinds it is.
+- Driver warnings (D29, `DeviceView::driver_warnings`, computed at scan time by
+  `installed_driver_warnings`): on Windows 11 24H2 and later and Windows Server
+  2025 (build 26100 and later, `OsInfo::has_2026_driver_policy`), a third-party
+  driver whose catalog is not signed by Microsoft (`SignatureKind::Untrusted`,
+  which covers vendor-only and cross-signed catalogs, or `Unsigned`) gets the note
+  "May stop loading under Windows' 2026 driver policy, if it includes a kernel
+  driver." Never on Windows 10. Attestation-signed catalogs get no note until a lab
+  test shows otherwise (V-10). The app does not read whether the package holds a
+  kernel-mode driver, so the note says "if". No alarm styling and no counts (D40);
+  the app never removes or disables anything.
 - Firmware-class devices are listed and never updated (non-goal).
 - Software components (setup class `SoftwareComponent`) are listed and never
   updated (D16).
@@ -1092,6 +1133,22 @@ a diagnostics fallback only.
   - `HKLM\SOFTWARE\Policies\DriverManager\AllowAttestationSigned`: REG_DWORD 1
     allows attestation-signed packages; absent or any other value does not.
     Only an administrator can set it (D8).
+- Memory integrity (D28, `SystemInfo::memory_integrity`): whether
+  hypervisor-protected code integrity runs now. Read at every scan, unelevated,
+  because it can change between scans. The first source that answers wins:
+  1. WMI `root\Microsoft\Windows\DeviceGuard`, class `Win32_DeviceGuard`:
+     `SecurityServicesRunning` contains 2. The query runs on its own thread with
+     its own COM apartment and gives up after 5 seconds.
+  2. `HKLM\SYSTEM\CurrentControlSet\Control\CI\State\HVCIEnabled` (1 running, 0 not).
+  3. `NtQuerySystemInformation(SystemCodeIntegrityInformation)`, flag
+     `CODEINTEGRITY_OPTION_HVCI_KMCI_ENABLED` (0x400), linked from ntdll at run
+     time.
+
+  None answers: `Unknown`, never a guess, and treated as "possibly on"
+  (`MemoryIntegrity::may_be_on`). The `DeviceGuard\Scenarios` registry values are
+  configuration, not running state, and are not read. The log says which source
+  answered. The app never changes memory integrity and never suggests turning it
+  off; Phase 4 uses the state to screen packages (D28, P6).
 - The backend computes `SystemInfo.managed` from `UpdatePolicy::is_managed()`
   and `SystemInfo.read_only` from the native architecture (D15), so the UI
   never re-implements these rules. On a managed PC the app is report-only
@@ -1102,12 +1159,20 @@ a diagnostics fallback only.
 ### 9.1 The `DriverSource` trait
 
 Defined in CONTRACTS.md section 14. Each source states its trust tier
-(`OfficialApi`, `OfficialCatalog`, `FragileScrape`, `LinkOnly`) and its priority
-(1 Microsoft, 2 OEM, 3 chip vendor). A source:
+(`OfficialApi`, `OfficialCatalog`, `FragileScrape`, `LinkOnly`, `LocalCopy`) and
+its priority (1 Microsoft, 2 OEM, 3 chip vendor, 4 a copy already on this PC). A
+source:
 
 - decides cheaply whether it applies to this PC (`applies_to`), for example
   Dell only on Dell systems;
-- searches and returns `CandidateDraft`s (`search`);
+- searches the devices it is given, in the given priority order, within its
+  `Budget` (`search`, D37). It hands each device's `CandidateDraft`s and its
+  `SourceCoverage` to a `SearchSink` as soon as it is done with that device, so
+  results stream per device. When the budget runs out it stops and returns
+  `SearchOutcome::stopped`; what it delivered stays, and the devices it did not
+  reach are "not checked yet". `SourceQuery::deeper` asks for "search deeper"
+  (D22). A draft the source already knows cannot apply (`screened_out`) is
+  still delivered, as evidence for `NoDriverReason` (D30);
 - resolves a download location for results that had none at search time
   (`resolve_package`). While the Catalog source is on, `dm-pipeline` calls
   the Catalog adapter's `resolve_package` for each Windows Update result
@@ -1120,7 +1185,11 @@ Defined in CONTRACTS.md section 14. Each source states its trust tier
 - returns official vendor pages for devices it cannot check (`links`).
 
 Sources get an HTTP client that already enforces the allow-list, so a source
-bug cannot reach other hosts. Everything that depends on an undocumented
+bug cannot reach other hosts. Each search also records freshness (D39): the
+time of the data and, where the source publishes one, its metadata version
+(`FreshnessRecord`). When a source's data is older than what the app saw
+before, the results are still shown, and the source report warns
+(`SourceReport::metadata_went_back`). Each candidate carries "data as of". Everything that depends on an undocumented
 endpoint or HTML lives in `dm-sources::fragile` (the Catalog, NVIDIA and
 Lenovo). Its candidates carry `TrustTier::FragileScrape` and
 `RiskFlag::FragileSource`, and the UI labels them "from an undocumented
@@ -1130,33 +1199,100 @@ source".
 
 **Windows Update Agent (official, Phase 3).**
 
-- `CoCreateInstance` of the UpdateSession CLSID
+- Behind the `dm-core` trait `WindowsUpdateAgent` (CONTRACTS.md section 15),
+  implemented in `dm-windows`. `CoCreateInstance` of the UpdateSession CLSID
   `{4CB43D7F-7EEE-4906-8698-60DA1C38F2FE}` on a dedicated thread with COM
   initialized; `SetClientApplicationID("Driver Manager")`.
-- Criteria `IsInstalled=0 and Type='Driver' and IsHidden=0`.
-- `ServerSelection` is `ssWindowsUpdate` (2) [unverified that this returns
-  drivers without registering the Microsoft Update service; the Phase 3
-  prototype confirms it first, see section 3]. On a PC that uses WSUS it is
-  `ssDefault`, and the app is report-only anyway (D9).
-- Retry with backoff on `0x248001` and `0x8024402d`.
+- Two searches (D34): criteria `IsInstalled=0 and Type='Driver' and IsHidden=0
+  and BrowseOnly=0` for the drivers Windows Update would install by itself,
+  and the same with `BrowseOnly=1` for optional ones (`WuaQuery::criteria`).
+  Optional offers are shown as "Optional update from Windows Update".
+- `IUpdateSearcher::BeginSearch`, with `ISearchJob::RequestAbort` when the
+  budget runs out or the user cancels (D37). The budget is measured, not the
+  old 5-minute timeout (17); the prototype's search took 38 s on this PC, and
+  the `dm-windows` live test 32 s (`BrowseOnly=0`, 1 offer) and 25 s
+  (`BrowseOnly=1`, 0 offers). An abort is not free: the search started right
+  after an aborted one took 116 s [verified locally, 2026-12-13]. `BeginSearch`
+  refuses an empty completion callback with `E_POINTER`, so `dm-windows` passes
+  a do-nothing `ISearchCompletedCallback` and polls `ISearchJob::IsCompleted`.
+- `ServerSelection` is `ssWindowsUpdate` (2). It returns drivers without
+  registering the Microsoft Update service [verified locally, 2026-12-10,
+  section 3]. On a PC that uses WSUS it is `ssDefault`, and the app is
+  report-only anyway (D9).
+- Retry with backoff on `0x80248001` (data store in use [unverified meaning])
+  and `0x8024402D`. The `WindowsUpdateAgent` implementation retries (3
+  attempts, 2 s then 6 s, within the budget); callers do not.
 - Each `IUpdate` is cast to `IWindowsDriverUpdate`. Results join devices
   through `IWindowsDriverUpdate4::WindowsDriverUpdateEntries`, falling back to
-  `DriverHardwareID`. Mapped fields: provider, class (the draft's `inf_class`),
-  `DriverVerDate`, `BrowseOnly` (the draft's `optional`: an optional update).
+  `DriverHardwareID`; each entry is one `WuaDriverOffer` (update ID, revision,
+  title, hardware ID, provider, manufacturer, model, class, date, browse-only).
+  Mapped fields: provider, class (the draft's `inf_class`), `DriverVerDate`,
+  `BrowseOnly` (the draft's `optional`).
 - WUA returns no version, so the version shows "to be confirmed" until the
   package's INF is read after download.
+- The WUA search covers every device the search includes (D31).
+- Offer history (D34, 18): the app keeps the update IDs WUA offered for each
+  device. When a driver it offered before is no longer offered, Microsoft may
+  have withdrawn it: its Catalog copy gets `RiskFlag::PossiblyWithdrawn`, is
+  hidden by default (all-candidates view only, with the reason), and the
+  replacement, if any, is shown. Catalog presence and a WU offer are
+  independent signals; neither proves the other.
 - The app never registers update services and never calls WUA Download or
   Install.
 
 **Microsoft Update Catalog (fragile, Phase 3).** All of this is [de facto]
 unless marked otherwise:
 
-- Search: `https://www.catalog.update.microsoft.com/Search.aspx?q=<id>`. The
-  most specific hardware ID goes first, with backslash and ampersand
-  percent-encoded. Results are in the table `ctl00_catalogBody_updateMatches`.
-  Paging uses `&p=N`, starting at 0. A search returns at most 1000 results.
-- Details: `ScopedViewInline.aspx?updateid=<GUID>` gives version, company and
-  supported hardware IDs.
+- Search: `https://www.catalog.update.microsoft.com/Search.aspx?q=<id>`, with
+  backslash, ampersand and quotes percent-encoded. Results are in the table
+  `ctl00_catalogBody_updateMatches`: rows `<guid>_R<n>`, cells
+  `<guid>_C1_R<n>` (title) to `_C6_R<n>` (size, with `_originalSize` in bytes).
+  The count is in `ctl00_catalogBody_searchDuration` ("1 - 25 of 1000 (page 1
+  of 40)"). Paging uses `&p=N`, starting at 0. A search returns at most 1000
+  results [verified locally, 2026-12-10].
+- Query planner (D22, D41). Inputs are the device's real hardware and
+  compatible IDs (8.2), never its name: the app never searches by name. The ID
+  ladder (`IdLevel`): L1 the most specific hardware ID; L2 the same without
+  its `REV_` part; L3 PCI `VEN&DEV`, USB `VID&PID` or
+  `HDAUDIO\FUNC_01&VEN&DEV`. Class-only and vendor-only IDs (`PCI\CC_*`,
+  `PCI\CC_*&DT_*`, `USB\Class_*`, `PCI\VEN_x`) are never queried. Print queue
+  IDs (`USBPRINT\`, `WSDPRINT\`) come in Phase 5. The planner stops at the first
+  level that yields a candidate that passes the details gate with a current
+  (Windows 10 or 11) label. It goes deeper only when nothing passed, when only
+  legacy-labelled candidates passed, or when the device has no driver, a
+  problem code, a generic class driver or Basic Display. "Search deeper" on
+  one device (`SearchRequest::search_deeper`) runs every level and partition.
+- Capped lists. A capped list ("of 1000") is not the newest 1000 rows, and
+  it changes from day to day (V-3). So every capped query is split by quoted
+  OS labels ("Windows 11", "Windows 10", "Windows 8.1", "Windows 8", "Windows
+  7", "Vista"), whatever the device's age, and never paged through. While any
+  partition is still capped, the device's coverage is `Partial`. Rows are
+  de-duplicated by update GUID, then by title and size. The Products cell is
+  split only after whitespace is normalised, on a comma followed by exactly
+  one space.
+- Label classifier (`OsLabelClass`): `current`, `smode` (collapsed into its
+  twin), `legacy81` (both 8.1 labels), `legacy7`, `preVista`, `excluded`. The
+  last two are never offered: `preVista`, and "... Dynamic update" products,
+  which are upgrade-time publications. A "... for testing" product is ignored,
+  but a package that also carries a normal product is kept. Microsoft does
+  not document the labels (V-19), so the label map is a data file in
+  `dm-sources`, not code. Labels never decide OS applicability; the INF does
+  (D26 P1). `legacy81` and `legacy7` set `RiskFlag::BuiltForOlderWindows` (D23).
+- Details: `ScopedViewInline.aspx?updateid=<GUID>` gives
+  `ScopedViewHandler_titleText`, `_date`, `_version` and `_company`, and the
+  architecture, languages, products, classification and hardware IDs in their
+  own elements [verified locally, 2026-12-10]. Details are fetched only for rows
+  that pass the label filter.
+- Details gate (P0, D22, D26): before anything is downloaded, a row needs
+  architecture AMD64; one of the device's IDs equal, as a whole
+  case-insensitive string, to an entry of the details page's hardware ID list
+  (the adapter records which ID, its type and index for the rank estimate);
+  and languages "all" or matching. A row that fails becomes a `NotApplicable`
+  candidate (`NotApplicableReason::DetailsGate` or `Architecture`), kept only
+  as evidence. The adapter records Company, Version and date. A Company that
+  is neither the system maker nor the chip vendor sets
+  `NotOfferedByWindowsUpdate` and `RiskFlag::MadeForOtherMaker`, which feeds
+  R9 [unverified: V-40; Company can also be a board partner].
 - Download: POST `DownloadDialog.aspx` with
   `updateIDs=[{"size":0,"updateID":"<GUID>","uidInfo":"<GUID>"}]`. The response
   script holds `files[j].url`, `files[j].digest` (base64 SHA-1; matches the
@@ -1177,18 +1313,32 @@ unless marked otherwise:
   `download.windowsupdate.com` or `www.download.windowsupdate.com`, whether
   `http` or `https`, is rewritten to `https://catalog.s.download.windowsupdate.com`
   with the same path [de facto: kbupdate, research/mscatalog_wua.md Q2d]. Any
-  other host is rejected.
-- Parsing is by element ID, with a size cap. Responses are cached, requests
-  rate-limited, and 408, 429, 5xx and the `8DDD0010` error page retried with
-  backoff. Parser tests run against saved responses. An unexpected shape fails
-  with `SourceFormatChanged`, never with a guess.
+  other `http://` URL on an allow-listed host is rewritten to `https://` on the
+  same host before connecting (D36, 11.1). Any other host is rejected.
+- Politeness (D22, V-21: the Catalog publishes no rate or concurrency terms):
+  one request at a time by default; `Settings::catalog_concurrency` 2 is an
+  opt-in. Jittered pacing. 408, 429, 5xx and the `8DDD0010` error page are
+  retried with backoff, honouring `Retry-After` when present. An empty or
+  short page during an incident counts as unknown (`CoverageState::Partial`),
+  never as "no driver".
+- Parsing is by element ID, with a size cap. Parser tests run against the
+  saved responses in `crates/dm-sources/tests/fixtures/catalog/`. An
+  unexpected shape fails with `SourceFormatChanged`, never with a guess.
+- Parsed-result cache (D22, 18): parsed results, not HTML. Searches 24 hours,
+  empty results 24 hours to 7 days, details by update ID 7 days, inside the
+  cache cap. A cached answer is marked in its `QueryRecord` and in "data as
+  of". Nothing is ever installed from a cached candidate: a job queries again
+  at plan time.
+- Coverage: every request is a `QueryRecord` (ID level, ID, partition,
+  reported total, rows, capped, cached, time) in the device's `SourceCoverage`
+  and in the `SourceReport`.
 - Duplicate files across OS labels are merged by SHA-256.
-- If the company differs from the system manufacturer, or WUA did not offer
-  the package to this PC, the candidate's `risks` include
-  `NotOfferedByWindowsUpdate`.
+- If WUA did not offer the package to this PC, the candidate's `risks` include
+  `NotOfferedByWindowsUpdate`; with a foreign Company, also
+  `MadeForOtherMaker` (above).
 
 **Looking up Windows Update results in the Catalog (Phase 3).** A WUA result
-carries no download URL. Right after the WUA search, `dm-pipeline` asks the
+carries no download URL. When a WUA device result arrives, `dm-pipeline` asks the
 Catalog adapter to `resolve_package` each WUA draft by its update ID
 (`source_key`), as section 7.2 shows. That is one `DownloadDialog.aspx` POST
 per update ID on `www.catalog.update.microsoft.com`, cached and rate-limited
@@ -1217,9 +1367,11 @@ available", because an update exists, and can be the best candidate (10.5,
 the instruction. It has no checkbox and no Check button: it is never
 installable or checkable (7.3).
 
-That a WUA update ID equals the Catalog's ID is [unverified] (section 3). If
-the two turn out to differ, every WUA result becomes `WindowsUpdateOnly`. The
-Phase 3 prototype checks this first.
+The Phase 3 prototype settled the ID question (section 3): on this PC every WUA
+driver update ID got HTTP 302, and the same driver was public under other
+Catalog IDs. So most WUA results become `WindowsUpdateOnly`, and the Catalog's
+hardware-ID search finds the public packages. When the two describe the same
+driver at the same Windows rank, the WU-offered one is preferred (10.5, D34).
 
 ### 9.3 Dell (Phase 5)
 
@@ -1383,7 +1535,8 @@ Deliberately excluded:
 - Every mirror, forum and file-sharing site, always.
 
 Windows Update itself needs no entry: WUA does its own networking, and the app
-only searches through it.
+only searches through it. The local sources (9.12) need none either: they send
+nothing anywhere.
 
 ### 9.11 What each source receives (D14)
 
@@ -1393,20 +1546,62 @@ what the sections above say each source receives.
 | Source | Receives |
 | --- | --- |
 | `WindowsUpdate` | Device and OS data, sent by WUA itself; the exact payload is [unverified] (D14) |
-| `MicrosoftUpdateCatalog` | The hardware IDs of the devices searched, and the update IDs looked up, including the ID of every Windows Update result during each search (9.2) |
+| `MicrosoftUpdateCatalog` | The hardware and compatible IDs of the devices searched (ID ladder levels L1 to L3, never class-only or vendor-only IDs, never device names), quoted OS labels for capped lists, the update IDs of the rows whose details are read, and the update ID of every Windows Update result during each search (9.2) |
 | `Dell` | Requests for its catalog index, the catalog for this PC's model, and the chosen packages (9.3) |
 | `Hp` | The platform ID and the Windows version, in the reference-file path (9.4) |
 | `Lenovo` | The machine type and the Windows version, in the catalog path (9.5) |
 | `Nvidia` | The GPU's `pfid` and the OS's `osID`, in the lookup (9.7) |
 | `Asus`, `Acer`, `Msi`, `Surface`, `Amd`, `Intel`, `Realtek` | Nothing from the app. The browser opens their page only when the user clicks a link (9.6, 9.8) |
+| `DriverStore`, `WindowsOld`, `LocalFolder` | Nothing: they read this PC only (9.12) |
+
+### 9.12 Copies already on this PC (D24)
+
+Three sources read packages that are already on the PC. They send nothing
+anywhere (`SourceId::is_local`), have priority 4 and trust tier `LocalCopy`,
+and their candidates have `InstallMethod::LocalPackage` with `package: None`.
+
+- **`DriverStore` (Phase 3, on by default).** Behind the `dm-core` trait
+  `DriverStoreSearch`, implemented in `dm-windows`. For one device it builds
+  the compatible-driver list from the published INFs
+  (`SetupDiBuildDriverInfoList` with `DI_FLAGSEX_SEARCH_PUBLISHED_INFS` and
+  `DI_FLAGSEX_ALLOWEXCLUDEDDRVS`, so `ExcludeFromSelect` and bad nodes stay in
+  the list) and the in-box INFs, unprivileged, and returns it best first by the Windows rule
+  (`StoreDriver`: INF path, section, description, provider, manufacturer,
+  version, date, rank, matched ID, installed, excluded, signature). The rank
+  is Windows' own, so the verdict is definitive (`CandidateDraft::windows_rank`).
+  It never calls `DIF_SELECTBESTCOMPATDRV`. The search covers devices with no
+  driver, a problem code, Basic Display or a generic driver; the node in use
+  is listed too, as a rollback target. `StoreDriver::excluded` means
+  `DNF_BAD_DRIVER` only: `ExcludeFromSelect` (`DNF_EXCLUDEFROMLIST`) hides a
+  node from manual selection, yet Windows installs such nodes automatically
+  (127 of 195 installed nodes on this PC carry it). Median per device on this
+  PC: 26 ms cold, 7-8 ms warm. All SetupAPI work runs on one dedicated thread; no
+  `HDEVINFO` is shared between threads; a watchdog calls
+  `SetupDiCancelDriverInfoSearch` when the budget runs out (D37). An
+  unelevated process can do this [verified locally, 2026-12-13, section 3].
+  Staging in the Driver Store proves only that Windows trusted
+  the package, vendor signatures included, so D8 and every pre-screen still
+  apply: in Phase 4 the package files are copied into the job folder and run
+  through 11.2 from step 6, like an extracted download. The INF path stays in
+  the backend; the UI never sends it.
+- **`WindowsOld` (Phase 5, off).** The previous installation's Driver Store
+  while `Windows.old` exists (its lifetime is 2 to 60 days, or none after Reset
+  this PC). An ID index built once in the background, never a recursive
+  SetupAPI search per device. If access is denied, the app says so and never
+  elevates the scan.
+- **`LocalFolder` (Phase 5, off).** A folder the user chooses, or the
+  `DevicePath` entries: "from a folder you chose; origin unknown". INF packages
+  only, copied into the job folder before any check; nothing found there is
+  ever executed. Vendor folders such as `C:\Drivers` or `C:\SWSetup` are never
+  scanned on their own, because any authenticated user can change them.
 
 ## 10. Matching engine
 
 ### 10.1 Inputs
 
 - Device: hardware and compatible IDs; installed driver with rank, date,
-  version, INF name and in-box flag; problem code.
-- System: architecture, OS build, OEM, form factor, policy.
+  version, INF name and in-box kind (D31); problem code.
+- System: architecture, OS build, OEM, form factor, policy, memory integrity.
 - Drafts from sources.
 
 ### 10.2 Pre-download screening
@@ -1416,14 +1611,26 @@ unknown, so the rank cannot be known for certain. Screening therefore only
 rules things out, and gives each draft a provisional verdict:
 
 1. Drafts whose `inf_class` is `Firmware`, `Extension` or
-   `SoftwareComponent`: `NotApplicable` (D16).
-2. Architecture or OS range that does not fit: `NotApplicable`.
-3. Same provider, version and date as the installed driver: `Same`.
-4. The device has no driver or a missing-driver problem code: `FillsMissing`
-   (provisional, still ranked after download).
-5. If the estimated match type and position are worse than the installed
+   `SoftwareComponent`: `NotApplicable` (D16, `NotApplicableReason::InfClass`).
+2. Only two more things exclude before download (D22, which replaced the old
+   "OS range" rule): an architecture that does not fit
+   (`NotApplicableReason::Architecture`) and a never-offered Catalog label,
+   pre-Vista or excluded (`OsLabel`). The Catalog details gate (P0, 9.2) turns
+   a row down as `DetailsGate`. An OS label never excludes otherwise: the INF
+   decides OS applicability after download (D26 P1, Phase 4). Drafts a source
+   already screened out (`CandidateDraft::screened_out`) get the same verdict
+   and reason. Every `NotApplicable` candidate stays in the all-candidates view
+   and in the D30 evidence, never in the device list.
+3. A `DriverStore` draft carries the rank Windows computed
+   (`windows_rank`): `rank::verdict` decides at once, and the verdict is
+   definitive, not an estimate (9.12). The remaining items apply to the other
+   sources.
+4. Same provider, version and date as the installed driver: `Same`.
+5. The device has no driver, a missing-driver problem code, or Basic Display:
+   `FillsMissing` (provisional, still ranked after download).
+6. If the estimated match type and position are worse than the installed
    driver's and the date is not newer: `LowerRank` (estimated), not offered.
-6. Everything else: `NeedsPackage`, labelled "to be confirmed". It is not an
+7. Everything else: `NeedsPackage`, labelled "to be confirmed". It is not an
    offer: it never sets "Update available" and is never the best candidate.
    The device detail shows it as "possible update, to be confirmed". If
    `DriverCandidate::is_checkable` holds, it also gets a Check button that
@@ -1436,10 +1643,25 @@ Where the source names the matched ID, the engine computes the match type and
 position from the device's ID lists and shows them as `estimated_rank`, marked
 as an estimate.
 
+Labels and hiding, after the verdict:
+
+- `RiskFlag::BuiltForOlderWindows` (D23) comes from a `legacy81` or `legacy7`
+  label (and, from Phase 4 and 5, from a Win7 or Win8 OEM catalog key or an INF
+  without an `NTamd64.10.0` section whose catalog has no `2:10.0` OSAttr). It is
+  a label, not a gate. Such a candidate is never the best, never preselected
+  and never in an "Install selected" batch. It is shown only after a per-device
+  opt-in, and only when no unflagged candidate for the device passes every
+  check; otherwise `hidden_by_default` puts it in the all-candidates view only.
+  On Windows 11, display packages below WDDM 2.0 are never offered by default
+  (Phase 4 reads the WDDM version from the INF).
+- `RiskFlag::PossiblyWithdrawn` (D34, 9.2): hidden by default.
+- `DriverCandidate::counts_as_update` and `can_be_best` (CONTRACTS.md section 9)
+  encode these rules, so the pipeline and the UI cannot disagree.
+
 A `VendorInstaller` candidate has no INF to rank, so its verdict is always an
 estimate from source metadata, and a dry run cannot confirm it. It is offered
 only when this screening gives a confident estimate: the device has no
-working driver (item 4), or the source names a matched ID whose estimated
+working driver (item 5), or the source names a matched ID whose estimated
 match type and position are no worse than the installed driver's, with a
 newer date. That confident case gets `FillsMissing` (estimated) when the
 device has no working driver, `BetterRank` (estimated) when the estimated
@@ -1480,7 +1702,7 @@ The installed driver's key comes from `DEVPKEY_Device_DriverRank`,
 | `Same` | Same rank, date and version | no |
 | `Older` | Same rank, older | no |
 | `LowerRank` | Windows would not select it | no, never |
-| `NotApplicable` | Architecture or OS does not fit, the INF does not match, or its class is `Firmware`, `Extension` or `SoftwareComponent` | no |
+| `NotApplicable` | The package cannot serve this device here; `DriverCandidate::not_applicable` says why (D26): wrong architecture, INF class, a never-offered label, the details gate, no match, or a Phase 4 package check (P1, P3, P5) | no; all-candidates view and evidence only |
 | `NeedsPackage` | Before download only: the rank is not yet known (10.2) | no; shown as "to be confirmed" |
 
 A rank with any bit of `0xF0000000` set means unsigned to Windows; such a
@@ -1497,11 +1719,15 @@ keeps the highest-priority source and lists the others in its reasons.
 
 ### 10.5 Choosing the best candidate per device
 
-1. Only offered verdicts count; `NeedsPackage` candidates are never the best
-   candidate. A `WindowsUpdateOnly` offer counts too (9.2): the update exists,
-   even though only Windows Update can install it.
+1. Only candidates that `can_be_best` count: offered verdicts, not hidden by
+   default (possibly withdrawn, D34; not applicable), not `BuiltForOlderWindows`
+   (D23) and not `ReplacesOemDriver` (item 4). `NeedsPackage` candidates are
+   never the best candidate. A `WindowsUpdateOnly` offer counts too (9.2): the
+   update exists, even though only Windows Update can install it.
 2. Order by the Windows rule (`SelectionKey::preference`).
-3. Ties: source priority (Microsoft, OEM, chip vendor), then trust tier.
+3. Ties: source priority (Microsoft, OEM, chip vendor, local copy), then trust
+   tier. So at equal Windows rank a package Windows Update offers
+   (`OfficialApi`) wins over a Catalog-only one (`FragileScrape`), as D34 asks.
 4. On `Portable` and `AllInOne` systems, chip-vendor candidates carry
    `ReplacesOemDriver` in their `risks` and never become the best candidate
    automatically. The user can still select them, with the extra risk
@@ -1519,10 +1745,16 @@ Rules apply in this order; the first that matches sets the badge.
 | Badge | Rule |
 | --- | --- |
 | No driver needed | Rule D17. These devices are left out of the search fan-out and never get candidates |
-| Update available | At least one offered candidate. A `WindowsUpdateOnly` offer counts, and is shown as "available through Windows Update" without a checkbox (9.2) |
-| Missing driver | Missing-driver state and no offered candidate |
-| Up to date | A source covered the device, and it has no offered and no to-be-confirmed candidate |
-| Unknown | No search ran yet, no enabled source covers the device, its search failed, or it has only to-be-confirmed (`NeedsPackage`) candidates; a dry run turns those into oracle verdicts, except `VendorInstaller` and `WindowsUpdateOnly` candidates, which no dry run can confirm (`DriverCandidate::is_checkable`, 10.2, 9.2) |
+| Update available | At least one candidate that `counts_as_update`: an offer that is not hidden by default and not `BuiltForOlderWindows` (10.2). A `WindowsUpdateOnly` offer counts, and is shown as "available through Windows Update" without a checkbox (9.2). An optional WUA offer is shown as "Optional update from Windows Update" (D34) |
+| Missing driver | Missing-driver state (8.3, including Basic Display) and no such candidate |
+| Up to date | Every planned source finished for the device (`CheckState::Complete`), and it has no offered and no to-be-confirmed candidate. On a device-specific in-box driver the text is "Up to date (driver included with Windows)" (D31) |
+| Unknown | No search ran yet; the search has not reached the device ("not checked yet", D37); a source did not finish for it ("search incomplete"); no enabled source covers it; or it has only to-be-confirmed (`NeedsPackage`) candidates. A dry run turns those into oracle verdicts, except `VendorInstaller` and `WindowsUpdateOnly` candidates, which no dry run can confirm (`DriverCandidate::is_checkable`, 10.2, 9.2) |
+
+Next to the badge, each device shows how far the search got (`CheckState`):
+not searched, not checked yet, left out, search incomplete, or complete. A
+device on a generic class driver shows "Uses Windows' built-in class driver",
+and Basic Display shows "Basic display driver: limited resolution and no
+acceleration" (D31).
 
 ### 10.7 "Why this driver"
 
@@ -1539,17 +1771,85 @@ the app checked. Example for a network adapter:
 Reasons for blocked candidates say why, for example "Windows would keep the
 installed driver: it matches a more specific hardware ID."
 
+Phase 3 adds these reasons where they apply:
+
+- Source: "Optional update from Windows Update." (D34)
+- Warning, `BuiltForOlderWindows`: "Made for Windows 7/8.1, signed by Microsoft.
+  Windows Update does not offer it for this Windows version." (D23), with the
+  release date and the in-box alternative.
+- Warning, `PossiblyWithdrawn`: Windows Update offered this driver before and
+  no longer does; Microsoft may have withdrawn it. (D34)
+- Warning, `MadeForOtherMaker`: "Probably made for another maker's computers."
+  (D22, R9)
+- Source: "Already on this PC (Driver Store); ranked by Windows." (D24)
+- Every candidate shows "data as of" with the time of its source data (D39).
+
+### 10.8 Why no driver (D30)
+
+When a search leaves a device that is missing its driver, or runs on a driver
+that ships with Windows, without an offered candidate, the pipeline sets
+`DeviceView::no_driver_reason` and `DeviceDetail::no_driver`
+(`NoDriverExplanation`: the reason, whether it is provisional, whether the
+search was incomplete, and the evidence). The evidence lists every candidate
+found and the check that turned it down (`Rejection`, `ScreenStep`). The
+device detail also shows each source's `SourceCoverage`: ID levels,
+partitions, result counts and times.
+
+| Reason | Set when | Phase |
+| --- | --- | --- |
+| R1 `InboxIsBest` | The device runs on a driver that ships with Windows and nothing better was found | 3 |
+| R2 `NoX64Package` | Every package lacks an x64 driver (P1, P3) | 4 |
+| R3 `OsExcluded` | Every package excludes this Windows. In Phase 3 provisional: only never-offered labels were found | 3 (provisional), 4 |
+| R4 `DriverModelRemoved` | The packages use a driver model Windows removed (P5) | 4 |
+| R5 `SignatureNotAccepted` | No package has a signature D8 accepts | 4 |
+| R6 `BlockedVulnerable` | The packages are known vulnerable drivers (D27) | 4 |
+| R7 `BlockedHvci` | The packages would not load with memory integrity on (D28) | 4 |
+| R8 `ManagedByPolicy` | The organization manages driver updates (D9) | 4 |
+| R9 `OemTargetedOnly` | Only packages probably made for another maker's computers (`MadeForOtherMaker`, [unverified] V-40) | 3 |
+| R10 `VendorArchiveGone` | The vendor's archive is gone (EOL knowledge file, D36) | 5 |
+| R11 `NoOfficialSource` | No official source the app uses has a driver | 3 |
+| R12 `PackageDefective` or `Unidentified` | The only package is defective (P1), or the device cannot be identified (vendor ID 0000 or FFFF, or no hardware IDs) | 3 (`Unidentified`), 4 |
+
+Every Phase 3 answer except R1 is provisional: a package check could still
+change it. When any planned source did not finish for the device
+(`CheckState::Partial` or `NotCheckedYet`), the answer says "search incomplete"
+instead of a final answer. The wording never says that only unofficial sites
+have a driver, and says plainly that the app does not use unofficial download
+sites.
+
 ## 11. Download, verification and extraction
 
 ### 11.1 HTTP client (`dm-net`)
 
-- `ClientBuilder::https_only(true)`, minimum TLS 1.2, system proxy, connect
-  timeout 15 s, no cookies.
-- A custom redirect policy allows at most 5 hops, and each hop must pass the
-  allow-list check for the same purpose. A request whose redirect is itself
-  the answer turns redirects off (the Catalog's `DownloadDialog.aspx`, 9.2).
+- `ClientBuilder::https_only(true)`, `native-tls` (SChannel), minimum TLS 1.2,
+  system proxy, connect timeout 15 s, 60 s per attempt (connect to end of
+  body), no cookies, no `Referer`, no decompression. Each source gets its own
+  `NetClient` built from its rows of the allow-list
+  (`AllowList::for_source`).
+- Before anything is sent, the URL goes through the rewrite table (D36; data,
+  so Phase 5 adds the NVIDIA rule), then the allow-list check: `https`, port
+  443, no user info, exact host for the request's purpose. Link-out hosts are
+  checked (`NetClient::normalize_url`) but never fetched.
+- `reqwest`'s redirects are off; `dm-net` follows at most 5 hops itself, and
+  each target is rewritten and checked for the same purpose (303, and 301/302
+  after a POST, continue as GET). A request whose redirect is itself the
+  answer uses `Request::no_redirects` and reads the 3xx and its `Location`
+  (the Catalog's `DownloadDialog.aspx`, 9.2).
+- Politeness per host (D22): a concurrency limit and a jittered minimum spacing
+  between starts. Default 2 at once, 250-500 ms apart; the Catalog adapter
+  sets `HostLimits::catalog(n)`: 1 at once (opt-in 2), 2-3 s apart.
+- Retries (D22): up to 4 attempts on 408, 429, 5xx, network errors and bodies a
+  request's retry check flags (the Catalog's `8DDD0010` page arrives as 200).
+  Backoff 1 s doubling to 30 s with jitter, at least `Retry-After`; a
+  `Retry-After` over 2 minutes ends the request instead (retriable). A retry
+  also delays every other request to that host.
+- Cancellation by dropping the future or `send_cancellable(request, cancel)`.
+- One `net.request` span per exchange (the D37 `catalog.request` span is this
+  span with `client = "catalog"`): host, path, attempt, hop, status, bytes,
+  elapsed. Query strings, form values and full URLs are never logged.
 - An honest User-Agent: `DriverManager/<version> (Windows)`.
-- Size caps: metadata responses at most 64 MiB, packages at most 4 GiB, and the
+- Size caps: metadata responses at most 64 MiB (checked against
+  `Content-Length` and while reading), packages at most 4 GiB, and the
   `Content-Length` must not exceed the source's published size.
 - Streaming SHA-256 while writing `work\<job>\<item>\package.<ext>.part`, where
   `<ext>` comes from `PackageFormat` (cab, exe, msi). The file is renamed to
@@ -1558,7 +1858,13 @@ installed driver: it matches a more specific hardware ID."
   Downloads resume with `Range` only when the server supports it, and the final
   hash always covers the whole file.
 - A free-space check before each download.
-- A conditional-GET cache (ETag, Last-Modified) for metadata.
+- Conditional GET for metadata: `dm-net` sends and returns the validators
+  (`Validators`: ETag, Last-Modified; 304 is `is_not_modified`). The cache
+  that stores them with the parsed results belongs to its user (D22, 18).
+- Tests never touch the internet. The loopback transport (plain HTTP to
+  127.0.0.1, allowed names resolved there, no proxy) exists only under
+  `#[cfg(test)]` inside `dm-net`, not as a feature, so no build that links the
+  crate can turn the HTTPS rule off.
 
 ### 11.2 Verification pipeline
 
@@ -2088,8 +2394,13 @@ mutex because a running job is awaited.
 7. **No panics across FFI.** Every Win32 result is checked. The helper's panic
    hook logs the panic before the process aborts; the app reports
    `HelperFailed` and reads the helper log.
-8. **Search failures are partial.** A failed source shows in `SourceReport`
-   and the other sources still report.
+8. **Search failures are partial (D37).** A failed source shows in
+   `SourceReport` and the other sources still report. Within a source, a device
+   it finished keeps its results; a device it failed for is `Failed` in its
+   coverage, and a device it did not reach before its budget ran out is "not
+   checked yet". The app never claims "no driver" for a device that was not
+   fully searched (10.8). A platform call that a budget stopped returns
+   `PlatformError::stopped` (cancelled or out of time), which is not a failure.
 
 ## 16. Logging and audit
 
@@ -2107,6 +2418,11 @@ mutex because a running job is awaited.
 - Helper log: `%ProgramData%\DriverManager\logs\helper\`, JSON lines, kept 30
   days, readable by the app.
 - Spans carry `job_id`, `item`, `device_id`, `candidate_id` and `source`.
+  The fixed span names (D37) are `inventory`, `source.search`,
+  `catalog.request` (the `net.request` span of the Catalog client, 11.1),
+  `oracle.rank` and `job.*`. A `--bench` switch writes the same timings as JSON
+  lines for the benchmark harness (D43, 20).
+- Each scan logs which source gave the memory integrity state (8.4).
 - Logged actions: every HTTP request (method, host, path, status, bytes,
   duration; query strings redacted), every download (size, SHA-256), every
   verification step and its result (signer, EKU, certificate thumbprint),
@@ -2141,10 +2457,29 @@ mutex because a running job is awaited.
   started last, which is the one the UI shows, whatever order the scans finish
   in. Each caller still gets its own scan's result.
 - WUA search runs on a dedicated thread with its own COM apartment, because the
-  search is synchronous, slow and COM-bound. Results cross back as plain Rust
-  structs.
-- Sources run concurrently, at most 4 at once, each with its own timeout (WUA
-  5 minutes, others 2 minutes).
+  search is synchronous, slow and COM-bound. It uses `BeginSearch` and
+  `RequestAbort`, so cancel and budgets reach it, and it never blocks the device
+  list. Results cross back as plain Rust structs.
+- All SetupAPI work (the Driver Store list and the oracle) runs on one
+  dedicated thread; no `HDEVINFO` is shared between threads, and a watchdog
+  calls `SetupDiCancelDriverInfoSearch` when a budget runs out (D37). That
+  cancel is the one call another thread makes on a set, which is its documented
+  use. The waiting caller is the watchdog and checks the budget every 25 ms, so
+  a call can overrun its budget by up to 25 ms, and a result that arrives first
+  is kept. The oracle runs only after the package pre-screens (P0 to P6), once per
+  candidate INF.
+- Sources run concurrently, each with its own time budget (`Budget`: a
+  deadline and the search's cancel flag, D37) instead of a fixed timeout. The
+  WUA budget comes from measurement (the prototype's search took 38 s), not
+  from a fixed 5 minutes; the network sources get 2 minutes by default. A
+  source works through its devices in priority order and keeps what it
+  delivered when its budget runs out. Catalog requests run one at a time by
+  default (`Settings::catalog_concurrency`, 2 as an opt-in, D22).
+- Device priority (D37): devices with a problem code (28, 1, 10, 18 and
+  similar), then missing drivers and Basic Display, then generic drivers, then
+  old driver dates; network adapters without a driver first. ROOT and SWD
+  software devices and HID devices are skipped. Scans are never scheduled at
+  fixed times.
 - Downloads in a job run at most 2 at once.
 - One job at a time. Scans and searches return `Busy` while a job installs,
   because the inventory is changing.
@@ -2160,7 +2495,7 @@ mutex because a running job is awaited.
 | Path | Written by | Read by | Content | Lifetime |
 | --- | --- | --- | --- | --- |
 | `%LOCALAPPDATA%\DriverManager\settings.json` | app | app | `Settings` | permanent |
-| `%LOCALAPPDATA%\DriverManager\cache\` | app | app | metadata responses with ETag and Last-Modified | size-capped at 500 MiB |
+| `%LOCALAPPDATA%\DriverManager\cache\` | app | app | metadata responses with ETag and Last-Modified; the Catalog's parsed results (searches 24 hours, empty results 24 hours to 7 days, details 7 days, D22); the WUA offer history per device (D34); the freshness record of each source (D39) | size-capped at 500 MiB; nothing is ever installed from a cached candidate |
 | `%LOCALAPPDATA%\DriverManager\work\<job>\` | app | app, helper (copies from it) | downloads and extracted packages | deleted after the job; leftovers older than 7 days removed at start |
 | `%LOCALAPPDATA%\DriverManager\logs\app\` | app | app | JSON lines | newest 14 daily files |
 | `%ProgramData%\DriverManager\staging\<helper UUID>\<item index>\` | helper | helper | the staged copy | deleted after the job |
@@ -2199,6 +2534,14 @@ still validates the root and every child it opens (section 4.3).
   selected" button. A report-only banner when `SystemInfo.managed` is true (D9). A
   read-only banner when `SystemInfo.read_only` is true (non-x64 hosts, D15).
   The backend computes both values; the UI does not repeat the rules.
+  Each row shows how far the search got (`DeviceView.check`, D37): "not
+  checked yet" while a search runs and has not reached it, "search incomplete"
+  when a source did not finish for it. Results arrive per device
+  (`DeviceUpdated`). In-box drivers are worded by kind (D31): "Uses Windows'
+  built-in class driver"; "Up to date (driver included with Windows)"; "Basic
+  display driver: limited resolution and no acceleration". A device-specific
+  in-box driver is never called generic. Driver warnings (D29) appear on the
+  row and in the detail without alarm styling and without counts (D40).
   A "Show disconnected devices" and a "Show hidden devices" switch (hidden:
   `DevNodeState.hidden`, `DN_NO_SHOW_IN_DM`), both off by default as in Device
   Manager, and disabled while a scan runs; counts and the summary cover the listed
@@ -2220,7 +2563,15 @@ still validates the root and every child it opens (section 4.3).
   rule (7.3). A device whose driver Windows replaced after our install shows
   "changed by Windows" (`DeviceView.changed_since_install`, 12.5). When
   `get_device_detail` returns NotFound (the device left in a newer scan), the detail
-  offers Scan again.
+  offers Scan again. Phase 3 adds: "Optional update from Windows Update" on
+  optional WUA offers (D34); "data as of" on every candidate (D39); an
+  all-candidates view with the hidden ones (`hidden_by_default`: possibly
+  withdrawn, built for older Windows, not applicable) and the reason each was
+  turned down; a per-device opt-in that shows `BuiltForOlderWindows`
+  candidates with "Made for Windows 7/8.1, signed by Microsoft. Windows Update
+  does not offer it for this Windows version." (D23); the no-driver reason with
+  its evidence and the sources' coverage (10.8, D30); and a "Search deeper"
+  button (D22) that searches this one device at every ID level and partition.
 - **Confirmation dialog**: one row per item (from and to), devices also
   affected, a checkbox per risk flag, the restore-point state with the
   "continue without a new restore point" checkbox when needed, a dry-run
@@ -2237,12 +2588,27 @@ still validates the root and every child it opens (section 4.3).
   `plan_delete_backup` plan. A Log tab (`ui/src/views/Log.tsx`, Phase 4) lists
   app and helper log records through `list_log`, filtered by job or device.
 - **Settings**: sources on or off with their trust tier and what each sends
-  (`SourceInfo.sends`, section 9.11, D14); the attestation policy, read-only,
+  (`SourceInfo.sends`, section 9.11, D14), the Driver Store among them (on by
+  default; `Windows.old` and chosen folders come in Phase 5, off); Catalog
+  requests at once, 1 or 2 (D22); the attestation policy, read-only,
   because only an administrator sets it by machine policy (D8); default dry
   run; the allow-list, read-only; Open logs folder.
 - **First-run privacy notice**: lists what each enabled source receives
   (section 9.11). Searches stay off until the user accepts it
   (`Settings.privacy_notice_accepted`, D14).
+- **Language**: Turkish or English. `Settings.language` is `null` (follow
+  Windows) or a chosen language; following Windows means Turkish when the
+  user's display language (`GetUserDefaultUILanguage`, read once at start)
+  is Turkish, English otherwise. The backend keeps the language in
+  `dm_core::lang` (a process-wide value, with a per-thread override), and
+  every user-facing text it builds goes through `t!`/`ts!`, which carry both
+  languages side by side. The UI asks `get_language` before it loads
+  (`ui/src/i18n`: one dictionary per language, the same keys enforced by the
+  `Messages` type and a test); changing the language in Settings reloads the
+  page, because several modules copy texts when they load. Texts Windows or a
+  vendor supplies (class names, device names, Catalog titles) stay as given.
+  The assistant is told the app's language and answers in it unless the user
+  writes in another. The helper gets the language in its job (section 4).
 
 Phase 2 builds the minimal version: the grouped device list and the detail
 panel.
@@ -2251,14 +2617,19 @@ panel.
 
 | Layer | Tests | Runs |
 | --- | --- | --- |
-| `dm-core` | Contract tests (CONTRACTS.md section 19), including `is_installable` and `is_checkable`; ts-rs binding export; CI fails if bindings change | every build |
-| `dm-windows` | Enumeration returns devices; property decoding; `SetupVerifyInfFileW` on an in-box INF; oracle on an in-box INF for a present device; `WinVerifyTrust` on an in-box catalog-signed file | Windows CI, unelevated |
+| `dm-core` | Contract tests (CONTRACTS.md section 19), including `is_installable`, `is_checkable`, `can_be_best` and the Phase 3 wire shapes; unit tests for `InboxKind::classify`, `installed_driver_warnings`, `CheckState::from_coverage`, `Budget`, `FreshnessRecord` and `Settings::validate`; ts-rs binding export; CI fails if bindings change | every build |
+| `dm-windows` | Enumeration returns devices; property decoding; in-box kinds on this PC; the three memory integrity sources agree; `SetupVerifyInfFileW` on an in-box INF; oracle on an in-box INF for a present device; the Driver Store list for a present device; a WUA search stopped by its budget; `WinVerifyTrust` on an in-box catalog-signed file | Windows CI, unelevated; WUA by hand |
 | `dm-net` | Redirect and allow-list policy as a pure function; size caps; hash streaming | every build |
-| `dm-sources` | Parsers against saved responses in `tests/fixtures`; the Catalog base64 decoder (standard alphabet, padding required); a `DownloadDialog.aspx` HTTP 302 gives `Ok(None)` (9.2); Lenovo `<ExtractCommand>` parsing (9.5); live tests marked `#[ignore]`, run by hand | every build; live by hand |
-| `dm-pipeline` | Matching, de-duplication, best-candidate choice, status and badge precedence, plan acceptance (`is_installable` for install plans, `is_installable` or `is_checkable` for dry runs), the Catalog lookup of WUA results during the search (`Ok(None)` or a Catalog source that is off gives `WindowsUpdateOnly`; an error leaves `InfPackage`), plan fingerprint, the job-size check against `MAX_MESSAGE_BYTES`, all with fake sources and a fake oracle | every build |
+| `dm-sources` | Parsers against saved responses in `tests/fixtures` (the Catalog ones from the Phase 3 prototype); the Catalog query planner (ID ladder, never class-only or vendor-only IDs, stop rule, OS-label partitions), the details gate, the label classifier on the label map, and the parsed-result cache; the Catalog base64 decoder (standard alphabet, padding required); a `DownloadDialog.aspx` HTTP 302 gives `Ok(None)` (9.2); WUA and Driver Store sources on fake platform traits; Lenovo `<ExtractCommand>` parsing (9.5); live tests marked `#[ignore]`, run by hand. No test touches the network | every build; live by hand |
+| `dm-pipeline` | Matching, de-duplication, best-candidate choice, status and badge precedence, plan acceptance (`is_installable` for install plans, `is_installable` or `is_checkable` for dry runs), the Catalog lookup of WUA results during the search (`Ok(None)` or a Catalog source that is off gives `WindowsUpdateOnly`; an error leaves `InfPackage`), per-device streaming and budgets (devices not reached stay "not checked yet"), the D23 and D34 hiding rules, `NoDriverReason`, a matching regression on saved fixtures (D43), plan fingerprint, the job-size check against `MAX_MESSAGE_BYTES`, all with fake sources and a fake oracle | every build |
 | `dm-helper` | Path and ID validation (4.3, 12.1 step 1), staging copy and hashing, protocol handling with an in-process fake | every build |
 | End to end | In a disposable Windows VM: install a WHQL driver from the Catalog; roll back with each method; dry run changes nothing (driver store listing compared before and after); elevation declined; Cancel in the helper's dialog changes nothing (D21); System Protection off; catalog verification with the network disconnected fails closed (11.2) | by hand, Phase 4 |
 | UI | Component tests with Vitest, including `isInstallable` and `isCheckable` in `api.ts` on the same cases as the Rust tests | every build |
+
+Benchmark corpus (D43): `bench/` holds JSON lines, one device per line (IDs,
+class, bus, vendor status, newest official driver date, expected outcome E0
+to E6, host OS, tier, source of each fact). Phase 3 adds the format and the
+matching regression test on saved fixtures; the lab tiers come later.
 
 Phase 4 also runs the checks that other sections promise: the Catalog
 `sha256` against a downloaded CAB (section 3); the pipe rights and read mode
@@ -2360,9 +2731,10 @@ Phase 2 starts when D1 to D21 are answered and the D13 toolchain is installed.
 | Phase | Builds | Done when |
 | --- | --- | --- |
 | 2. Hardware detection | Workspace with the Phase 2 members (section 6); `dm-core` compiled with its tests; `dm-windows` (enumeration, property decoder, INF signature, system identity, policy); `dm-pipeline::inventory`; commands `get_system_info`, `scan_devices`, `get_device_detail`; minimal UI (grouped list, detail panel) | `cargo test` passes; the app lists this PC's devices unelevated with drivers and signature status |
-| 3. Microsoft source and matching | `dm-net` (metadata only); `dm-sources` (WUA, fragile Catalog adapter, allow-list); the Catalog lookup of each WUA result through `DownloadDialog.aspx` during the search, metadata only, with `WindowsUpdateOnly` for results without a public download (9.2); `dm-windows::oracle` with tests on in-box INFs; matching, de-duplication and explanations with provisional verdicts (10.2); commands `list_sources`, `search_updates`, `get_settings`, `set_settings`, `get_allowlist`, `open_link`; UI: first-run privacy notice, search, candidates and reasons, "available through Windows Update" | A search on this PC lists WUA and Catalog candidates with provisional verdicts and readable reasons, and shows WUA results without a public download as "available through Windows Update"; the oracle test ranks an in-box INF for a present device; parser tests pass on saved responses |
+| 3. Microsoft source and matching | `dm-net` (metadata only, with the D36 `http` to `https` rewrite); `dm-sources` (WUA with optional offers and offer history, fragile Catalog adapter with the D22 query planner, details gate, label classifier and parsed-result cache, Driver Store source, allow-list); the Catalog lookup of each WUA result through `DownloadDialog.aspx` during the search, metadata only, with `WindowsUpdateOnly` for results without a public download (9.2); `dm-windows`: WUA search, `oracle` with tests on in-box INFs, Driver Store list, in-box kinds (D31) and memory integrity (D28); matching, de-duplication, explanations with provisional verdicts (10.2), D23 and D34 hiding, `NoDriverReason` (10.8), per-device streaming and budgets (17), freshness records (D39); `bench/` corpus format (D43); commands `list_sources`, `search_updates`, `get_settings`, `set_settings`, `get_allowlist`, `open_link`; UI: first-run privacy notice, search, candidates and reasons, "available through Windows Update", check state, no-driver reasons, driver warnings (D29). Plan: PHASE3_PLAN.md | A search on this PC lists Windows Update, Catalog and Driver Store candidates with provisional verdicts and readable reasons, and shows WUA results without a public download as "available through Windows Update"; the oracle test ranks an in-box INF for a present device; parser tests pass on saved responses; the planner, gate, classifier and cache have unit tests; no test touches the network |
 | 4. Download, verify, install, roll back | Download with hash check; CAB extraction; catalog verification; plans and fingerprints; `dm-helper` with pipe, staging, its own confirmation dialog (D21), restore point, backup, install, rollback, history; commands `plan_install`, `plan_rollback`, `execute_plan`, `cancel_job`, `list_history`, `list_log`, `get_restore_status`; UI: confirmation, progress, history, Log tab, the Check button on checkable candidates (`is_checkable`) | End-to-end VM checklist in section 20 passes |
 | 5. Remaining sources, polish, MSI | Dell, HP; Lenovo (fragile); NVIDIA (fragile, off); link-out sources and companion links; `ExtractedInf`; `VendorInstaller` (disabled until you sign off its section 2 deviation, D5); backup deletion; commands `open_logs_folder`, `plan_delete_backup`; UI polish, Delete backup; per-machine MSI, signing, CI | Signed MSI installs per machine; each source has fixture tests; the security checklist (13.2) is complete |
+| 6. Assistant (D45) | `dm-assistant` (SSE, loop, tools, prompt); `dm-net` streaming POST; Credential Manager key store; allow-list row `api.anthropic.com`; six commands; UI chat panel, Settings section, "Ask the assistant" | Tests with a fake transport cover the loop, history rules, fallbacks, tools and privacy; the user's first real conversation works |
 
 Every phase ends with folder structure, complete code, run commands and known
 limitations, and stops for your review.
@@ -2388,6 +2760,48 @@ Phase 2 as built (2026-12-10):
 - Several facts are [de facto] or [unverified] (section 3). Each is assigned
   to the phase that first depends on it.
 
+Phase 3 as built (2026-12-15, PHASE3_HANDOVER.md):
+
+- At Catalog concurrency 1 the 120 s network budget reached 4 of 86 devices
+  on this PC; the rest stay "not checked yet" until a later search (17).
+- The two WUA searches took 55 to 81 s here and can exceed the 150 s budget
+  on a busy PC.
+- Catalog copies of one driver under different update IDs are merged by
+  SHA-256 only at download (Phase 4).
+- The details gate's language check is off: Windows' display language is
+  not mapped to Catalog language names yet (9.2).
+- `open_link` knew no links until Phase 5 (now built); a search still
+  cannot be cancelled from the UI: `cancel_job` cancels jobs only.
+- The Driver Store source leaves out `DNF_BAD_DRIVER` nodes and lists the
+  node in use (9.12).
+
+Phase 4 and 5 as built (2026-12-15, PHASE4_5_HANDOVER.md):
+
+- Installing, rolling back, UAC, the helper's D21 dialog, `--prepare-data-dir`
+  and a reused restore point were not run end to end; they need the section 20
+  VM checklist. Tests that change the system are ignored outside a VM.
+- No code-signing certificate (D11): the MSI and both executables are
+  unsigned, and the helper does not check its own signature yet. The MSI was
+  not built because the first build downloads the WiX toolset.
+- Only CAB packages (`InfPackage`) are installed. `ExtractedInf` and
+  `VendorInstaller` plans are refused with `NotSupported`; the extractor and
+  job object exist, but the switch table and signer pins are not wired.
+- The helper statically imports `crypt32`, `wintrust` and `cfgmgr32`, which
+  are not KnownDLLs; it relies on `/DEPENDENTLOADFLAG:0x800` and the Program
+  Files location (4.3).
+- Vendor catalog CABs are pinned by the signer's CN only: `SignatureInfo` has
+  no organization field.
+- Lenovo, Acer and MSI support pages refused automated requests while their
+  link rows were researched; those link-outs are not listed.
+- The helper checks that every source path component is not a reparse point
+  before it opens the file (check, then open); the handle's final path and
+  the SHA-256 check close that gap.
+- A rescan keeps search results only for devices whose installed driver did
+  not change (`SearchState::carry_over`).
+- Installs refuse a downloaded package whose DriverVer is not the version the
+  plan showed; dates are not compared, since a source's date can differ from
+  DriverVer.
+
 Of the design, by intent or by necessity:
 
 - Windows 10 behaviour of the unprivileged SetupAPI and CfgMgr32 calls was not
@@ -2409,8 +2823,16 @@ Of the design, by intent or by necessity:
 - A Windows Update driver with no public Catalog entry, or any Windows Update
   driver while the Catalog source is off (`WindowsUpdateOnly`, 9.2), is
   reported, not installed: the user installs it from Settings > Windows
-  Update. That a WUA update ID equals the Catalog's is [unverified]; if it
-  does not, this applies to every Windows Update result.
+  Update. On the Phase 3 prototype PC no WUA update ID had a public Catalog
+  entry, so this applies to most Windows Update results (section 3).
+- Catalog labels are undocumented (V-19), the Company signal for "made for
+  another maker" is [unverified] (V-40), and capped Catalog lists change from
+  day to day (V-3). Answers that rest on them are provisional, and coverage is
+  reported as partial while a list stays capped (9.2, 10.8).
+- A device whose search ran out of budget stays "not checked yet"; "Search
+  deeper" or a later search reaches it (17).
+- The 2026 driver policy note (D29) does not know whether a package holds a
+  kernel-mode driver, so it says "if it includes a kernel driver".
 - Revocation checks need network access. That offline verification fails
   closed is [unverified until a Phase 4 test with the network disconnected
   passes] (11.2).
@@ -2429,6 +2851,96 @@ Of the design, by intent or by necessity:
 - The MDM equivalents of WUServer/UseWUServer (Update CSP UpdateServiceUrl)
   were not researched. Where the MDM form of the driver exclusion is read is
   checked in Phase 2 (8.4).
+
+## 25. Assistant (D45)
+
+The assistant helps the user understand devices, drivers, search results,
+history and logs, and researches on the web. It is built on Claude Opus 5.5
+through the Anthropic Messages API, with the user's own API key. It is off
+until the user turns it on in Settings and stores a key.
+
+### 25.1 Parts
+
+| Part | Where | Does |
+| --- | --- | --- |
+| Contracts | `dm-core::assistant`, `Settings.assistant`, `HostPurpose::Assistant`, `platform::SecretStore` | Types shared with the UI (ts-rs) |
+| Key store | `dm-windows` `WindowsSecretStore` | Credential Manager, generic credential `DriverManager/AnthropicApiKey`, persisted for this user on this PC |
+| Transport | `dm-net` streaming JSON POST | Allow-list purpose `assistant` (host `api.anthropic.com` only), HTTPS, no redirects, retries before the stream starts, idle and total timeouts, cancellation |
+| Loop | `dm-assistant` | SSE parsing, response accumulation, the tool loop, the system prompt, tools, privacy mapping |
+| Commands | `src-tauri` | `get_assistant_status`, `set_assistant_key`, `clear_assistant_key`, `assistant_send` (streams `AssistantEvent`), `assistant_cancel`, `assistant_reset` |
+| UI | `ui/` | Settings section, chat panel, "Ask the assistant" on a device |
+
+### 25.2 Requests
+
+Every request uses:
+
+- model `claude-opus-5-5` and `max_tokens` 64000, streamed;
+- adaptive thinking with `display: "updates"`, so the short notes between
+  tool calls show as progress;
+- effort `medium`;
+- server-side refusal fallbacks (`fallbacks: "default"`);
+- top-level prompt caching;
+- `prefix_mismatch_behavior: "drop_block"`.
+
+Beta headers: `server-side-fallback-2026-07-01`,
+`thinking-binding-controls-2026-08-01`, `thinking-display-updates-2026-08-18`.
+API version: `2026-10-21`.
+
+Within a conversation the system prompt and the tool list are frozen, and
+history is append-only: each response's full content is appended unchanged,
+followed by one message with all of its tool results. A failed, refused or
+cancelled message is removed from the end, so the conversation stays as it
+was before that message. After a server-side fallback, the blocks before the
+boundary are echoed by the documented rules. A `pause_turn` is resumed
+without an extra message, at most 5 times. One user message makes at most 12
+requests.
+
+### 25.3 Tools
+
+All tools only read, except `suggest_plan`, which shows the user a button.
+Devices and candidates are named by short references (`d1`, `c1`) that map
+to real IDs only in the backend.
+
+| Tool | Returns |
+| --- | --- |
+| `get_system_summary` | Maker, model, Windows build and architecture, memory integrity, update policy, last search |
+| `list_devices` | Devices filtered by problems, updates or all, with status and driver |
+| `get_device_details` | IDs, driver, candidates with verdicts, reasons and risks, links, history |
+| `get_history` | Recent installs, rollbacks and backup deletions |
+| `get_recent_log` | Recent app and helper log records, with user and computer names removed |
+| `suggest_plan` | Checks that the candidates are installable or checkable now, then shows the user a "Review install plan" or "Check on this PC" button |
+
+The button calls `plan_install`, and the user confirms in the normal view
+(section 10). The helper's dialog and UAC follow. With web research on (the
+default), `web_search` and `web_fetch` (the `_20260318` server tools, 5 uses
+each per request) are added to the tools.
+
+### 25.4 Privacy and safety
+
+- What is sent is listed in Settings before the user turns the assistant on.
+- Never sent: device instance IDs (they can contain serial numbers), the user
+  name, the computer name and profile paths.
+- Tool results and web pages are untrusted. The system prompt tells the model
+  to ignore instructions in them. An injected instruction can at most cause a
+  wrong suggestion, which the plan, signature and rank checks and the user's
+  confirmation still gate.
+- The system prompt also forbids:
+  - advice to turn off signature enforcement, Secure Boot or memory
+    integrity;
+  - third-party driver-updater sites.
+- Conversations are kept in memory only. Logs record counts, durations, stop
+  reasons and token usage, never the message text or the key.
+
+### 25.5 Limits
+
+- **Not run against the real API in this project's tests.** They use a fake
+  transport. The first real use is the user's.
+- **Cost.** Usage is billed to the user's Anthropic account at Opus 5.5
+  prices ($4 / $20 per million input / output tokens; cache reads $0.20). The
+  UI shows the tokens of each reply.
+- **Untrusted suggestions.** The assistant can be wrong. Its suggestions get
+  no special trust: they go through the same checks as a user's own
+  selection.
 
 ## Appendix A. Research notes
 

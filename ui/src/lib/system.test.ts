@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { tr } from "../i18n";
 import { pcDisplayName, pcModel, policyRows, searchOrderLabel, windowsVersion } from "./system";
 import { system } from "./testing";
 
@@ -35,8 +36,8 @@ describe("pcDisplayName", () => {
     expect(pcDisplayName(system({ oem: "other", manufacturer: "Framework", productName: "Laptop 13" }))).toBe("Framework Laptop 13");
   });
 
-  it("says This PC when Windows reported nothing", () => {
-    expect(pcDisplayName(system({ oem: "other", manufacturer: null, productName: null }))).toBe("This PC");
+  it("says Bu bilgisayar when Windows reported nothing", () => {
+    expect(pcDisplayName(system({ oem: "other", manufacturer: null, productName: null }))).toBe(tr.common.thisPc);
   });
 });
 
@@ -47,27 +48,27 @@ describe("policy", () => {
 
   it("names the driver search order values", () => {
     expect([null, 0, 1, 2, 9].map(searchOrderLabel)).toEqual([
-      "Not set",
-      "Never search Windows Update",
-      "Always search Windows Update",
-      "Search Windows Update only if needed",
-      "Value 9",
+      tr.overview.notSet,
+      tr.overview.orderNever,
+      tr.overview.orderAlways,
+      tr.overview.orderIfNeeded,
+      "Değer 9",
     ]);
   });
 
   it("lists every setting, the WSUS server as a machine string", () => {
     const rows = policyRows({ ...system().policy, wsusServer: "https://wsus.example:8531", driversFromWsus: true }, true);
     expect(rows.map((r) => [r.label, r.value])).toEqual([
-      ["Managed by your organization", "Yes"],
-      ["Drivers from Windows Update", "Allowed"],
-      ["WSUS server", "https://wsus.example:8531"],
-      ["Windows Update online", "Allowed"],
-      ["Driver updates come from", "WSUS"],
-      ["Driver search order", "Not set"],
-      ["Device installation restrictions", "Not set"],
-      ["Attestation-signed packages", "Not allowed"],
+      ["Kuruluşunuz yönetiyor", "Evet"],
+      ["Windows Update sürücüleri", "İzinli"],
+      ["WSUS sunucusu", "https://wsus.example:8531"],
+      ["Çevrimiçi Windows Update", "İzinli"],
+      ["Sürücü güncelleme kaynağı", "WSUS"],
+      ["Sürücü arama sırası", "Ayarlanmadı"],
+      ["Cihaz kurulum kısıtlamaları", "Ayarlanmadı"],
+      ["Attestation imzalı paketler", "İzin verilmiyor"],
     ]);
-    expect(rows.find((r) => r.label === "WSUS server")?.mono).toBe(true);
+    expect(rows.find((r) => r.label === tr.overview.wsusServer)?.mono).toBe(true);
   });
 
   it("states each policy that is set as its verdict", () => {
@@ -79,9 +80,9 @@ describe("policy", () => {
       allowAttestationSigned: true,
     };
     const value = (label: string) => policyRows(policy, true).find((r) => r.label === label)?.value;
-    expect(value("Drivers from Windows Update")).toBe("Excluded");
-    expect(value("Windows Update online")).toBe("Blocked");
-    expect(value("Device installation restrictions")).toBe("Set");
-    expect(value("Attestation-signed packages")).toBe("Allowed");
+    expect(value(tr.overview.wuDrivers)).toBe(tr.overview.excluded);
+    expect(value(tr.overview.wuOnline)).toBe(tr.overview.blocked);
+    expect(value(tr.overview.installRestrictions)).toBe(tr.overview.set);
+    expect(value(tr.overview.attestationSigned)).toBe(tr.overview.allowed);
   });
 });

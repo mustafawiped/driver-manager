@@ -100,7 +100,9 @@ string_id! {
 }
 
 /// Driver sources known to v1, in the spec's priority order. `Acer`, `Msi` and `Surface`
-/// are link-out sources (ARCHITECTURE.md 9.6).
+/// are link-out sources (ARCHITECTURE.md 9.6). The last three are copies already on this
+/// PC (D24, ARCHITECTURE.md 9.12). Phase 3 builds `DriverStore`; `WindowsOld` and
+/// `LocalFolder` come in Phase 5 and start off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[serde(rename_all = "kebab-case")]
 #[ts(export)]
@@ -118,4 +120,80 @@ pub enum SourceId {
     Amd,
     Intel,
     Realtek,
+    /// Packages already in this PC's Driver Store, ranked by Windows itself (D24).
+    DriverStore,
+    /// The previous Windows installation's Driver Store, while `Windows.old` exists (D24).
+    WindowsOld,
+    /// A folder the user chose, or the `DevicePath` entries; origin unknown (D24). Opt-in.
+    LocalFolder,
+}
+
+impl SourceId {
+    /// Every source, in declaration order. `Settings` holds one entry for each.
+    pub const ALL: [SourceId; 16] = [
+        Self::WindowsUpdate,
+        Self::MicrosoftUpdateCatalog,
+        Self::Dell,
+        Self::Hp,
+        Self::Lenovo,
+        Self::Asus,
+        Self::Acer,
+        Self::Msi,
+        Self::Surface,
+        Self::Nvidia,
+        Self::Amd,
+        Self::Intel,
+        Self::Realtek,
+        Self::DriverStore,
+        Self::WindowsOld,
+        Self::LocalFolder,
+    ];
+
+    /// The source reads packages that are already on this PC; it sends nothing anywhere.
+    pub fn is_local(self) -> bool {
+        matches!(
+            self,
+            Self::DriverStore | Self::WindowsOld | Self::LocalFolder
+        )
+    }
+}
+
+#[cfg(test)]
+mod source_id_tests {
+    use super::SourceId;
+
+    #[test]
+    fn all_lists_every_source_once() {
+        // An exhaustive match: adding a variant without listing it here fails to compile.
+        let index = |id: SourceId| match id {
+            SourceId::WindowsUpdate => 0,
+            SourceId::MicrosoftUpdateCatalog => 1,
+            SourceId::Dell => 2,
+            SourceId::Hp => 3,
+            SourceId::Lenovo => 4,
+            SourceId::Asus => 5,
+            SourceId::Acer => 6,
+            SourceId::Msi => 7,
+            SourceId::Surface => 8,
+            SourceId::Nvidia => 9,
+            SourceId::Amd => 10,
+            SourceId::Intel => 11,
+            SourceId::Realtek => 12,
+            SourceId::DriverStore => 13,
+            SourceId::WindowsOld => 14,
+            SourceId::LocalFolder => 15,
+        };
+        for (i, id) in SourceId::ALL.iter().enumerate() {
+            assert_eq!(index(*id), i, "{id:?}");
+        }
+        let local: Vec<_> = SourceId::ALL.into_iter().filter(|s| s.is_local()).collect();
+        assert_eq!(
+            local,
+            [
+                SourceId::DriverStore,
+                SourceId::WindowsOld,
+                SourceId::LocalFolder
+            ]
+        );
+    }
 }

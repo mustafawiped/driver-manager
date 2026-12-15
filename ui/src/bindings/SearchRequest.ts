@@ -11,4 +11,10 @@ devices: Array<DeviceId> | null,
 /**
  * `None` = every enabled source.
  */
-sources: Array<SourceId> | null, };
+sources: Array<SourceId> | null, 
+/**
+ * "Search deeper" (D22, D31): every Catalog ID level and OS partition, past the
+ * ladder's stop rule, and the per-device Catalog lookup for a device on a generic
+ * driver. The device detail sends it for that one device.
+ */
+searchDeeper: boolean, };

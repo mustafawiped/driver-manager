@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DevNodeState } from "../bindings/DevNodeState";
+import { tr } from "../i18n";
 import { describeProblem, deviceConditions, isFailingDriver } from "./conditions";
 
 const state = (overrides: Partial<DevNodeState> = {}): DevNodeState => ({
@@ -34,9 +35,9 @@ describe("deviceConditions", () => {
 
   it("explains a disabled device without repeating its label", () => {
     const [disabled] = deviceConditions(state({ problem: 22, disabled: true, started: false }));
-    expect(disabled?.label).toBe("Disabled");
-    expect(disabled?.detail).toBe("Turned off in Device Manager or by a policy.");
-    expect(disabled?.detail.toLowerCase()).not.toContain("disabled");
+    expect(disabled?.label).toBe(tr.status.conditionDisabled);
+    expect(disabled?.detail).toBe(tr.status.disabledDetail);
+    expect(disabled?.detail.toLocaleLowerCase("tr-TR")).not.toContain(tr.status.conditionDisabled.toLocaleLowerCase("tr-TR"));
   });
 
   it("adds no marker for a missing driver or a healthy device", () => {
@@ -47,10 +48,10 @@ describe("deviceConditions", () => {
 
 describe("describeProblem", () => {
   it("uses the Device Manager meaning, else the bare code", () => {
-    expect(describeProblem(10)).toBe("Code 10: Cannot start");
-    expect(describeProblem(28)).toBe("Code 28: Drivers not installed");
-    expect(describeProblem(52)).toBe("Code 52: Signature cannot be verified");
-    expect(describeProblem(7)).toBe("Problem code 7");
+    expect(describeProblem(10)).toBe("Kod 10: Başlatılamıyor");
+    expect(describeProblem(28)).toBe("Kod 28: Sürücüler kurulu değil");
+    expect(describeProblem(52)).toBe("Kod 52: İmza doğrulanamıyor");
+    expect(describeProblem(7)).toBe("Sorun kodu 7");
   });
 
   it("knows which codes mean a failing driver", () => {

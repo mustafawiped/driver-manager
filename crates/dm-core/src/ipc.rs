@@ -3,11 +3,14 @@ use ts_rs::TS;
 
 use crate::{
     candidate::{DriverCandidate, VendorLink},
-    device::{Device, DeviceStatus},
+    device::{Device, DeviceStatus, DriverWarning},
     error::AppError,
     history::HistoryEntry,
     ids::{CandidateId, DeviceId, HistoryId, JobId, SourceId},
     job::LogLevel,
+    search::{
+        CheckState, NoDriverExplanation, NoDriverReason, QueryRecord, SourceCoverage, StopReason,
+    },
     system::SystemInfo,
 };
 
@@ -26,8 +29,17 @@ pub struct ScanOptions {
 pub struct DeviceView {
     pub device: Device,
     pub status: DeviceStatus,
-    /// The best offered candidate (ARCHITECTURE.md 10.5); never a to-be-confirmed one.
-    /// It can be a `WindowsUpdateOnly` offer, which is not installable and gets no checkbox.
+    /// How far the latest search got for this device (D37); `NotSearched` before any.
+    pub check: CheckState,
+    /// Why no driver is offered (D30), once a search found none for a device that is
+    /// missing its driver or runs on a driver that ships with Windows. The device detail
+    /// has the evidence (`DeviceDetail::no_driver`).
+    pub no_driver_reason: Option<NoDriverReason>,
+    /// Risks of the driver already installed (D29). Computed at scan time.
+    pub driver_warnings: Vec<DriverWarning>,
+    /// The best offered candidate (ARCHITECTURE.md 10.5, `DriverCandidate::can_be_best`);
+    /// never a to-be-confirmed one. It can be a `WindowsUpdateOnly` offer, which is not
+    /// installable and gets no checkbox.
     pub best_candidate: Option<CandidateId>,
     /// `best_candidate` is set and that candidate `is_installable()`. The device list shows
     /// a checkbox, which selects `best_candidate`, only when this is true. The backend
@@ -59,6 +71,10 @@ pub struct SearchRequest {
     pub devices: Option<Vec<DeviceId>>,
     /// `None` = every enabled source.
     pub sources: Option<Vec<SourceId>>,
+    /// "Search deeper" (D22, D31): every Catalog ID level and OS partition, past the
+    /// ladder's stop rule, and the per-device Catalog lookup for a device on a generic
+    /// driver. The device detail sends it for that one device.
+    pub search_deeper: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -76,9 +92,33 @@ pub enum SourceOutcome {
 pub struct SourceReport {
     pub source: SourceId,
     pub outcome: SourceOutcome,
+    /// Candidates kept after screening, `NotApplicable` ones included.
     pub candidates: u32,
     #[ts(type = "number")]
     pub elapsed_ms: u64,
+    /// RFC 3339 UTC.
+    pub started_at: String,
+    /// RFC 3339 UTC.
+    pub finished_at: String,
+    /// Set when cancel or the source's time budget stopped it early (D37).
+    pub stopped: Option<StopReason>,
+    /// Devices the source was asked to search, after the search policy (D31, D37).
+    pub devices_planned: u32,
+    /// Per-device coverage counts (`CoverageState`); devices never delivered count as not
+    /// reached. The four add up to `devices_planned`.
+    pub devices_complete: u32,
+    pub devices_partial: u32,
+    pub devices_failed: u32,
+    pub devices_not_reached: u32,
+    /// Raw results before screening: WUA driver entries, Catalog rows, Driver Store nodes.
+    pub results: u32,
+    /// Every Catalog query of this search, in order (D22); empty for other sources.
+    pub queries: Vec<QueryRecord>,
+    /// RFC 3339 UTC time of the oldest data used (D39 "data as of").
+    pub data_as_of: Option<String>,
+    /// The source's data is older than what the app saw before (D39,
+    /// `FreshnessRecord::went_back_from`). Results are shown, with this warning.
+    pub metadata_went_back: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -87,13 +127,19 @@ pub struct SourceReport {
 pub struct DeviceUpdate {
     pub device_id: DeviceId,
     pub status: DeviceStatus,
+    /// Same rule as `DeviceView::check`.
+    pub check: CheckState,
+    /// Same rule as `DeviceView::no_driver_reason`.
+    pub no_driver_reason: Option<NoDriverReason>,
     /// Same rule as `DeviceView::best_candidate`.
     pub best_candidate: Option<CandidateId>,
     /// Same rule as `DeviceView::best_candidate_installable`.
     pub best_candidate_installable: bool,
 }
 
-/// Streamed over a Tauri `Channel<SearchEvent>` during `search_updates`.
+/// Streamed over a Tauri `Channel<SearchEvent>` during `search_updates`. `DeviceUpdated`
+/// comes per device as soon as a source is done with it, not after the whole source
+/// (D37); a device can get several, one per source.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", content = "data", rename_all = "camelCase")]
 #[ts(export)]
@@ -116,8 +162,16 @@ pub struct SearchSummary {
 #[ts(export)]
 pub struct DeviceDetail {
     pub view: DeviceView,
+    /// Every candidate of the latest search, the all-candidates view included
+    /// (`DriverCandidate::hidden_by_default`).
     pub candidates: Vec<DriverCandidate>,
     pub history: Vec<HistoryEntry>,
+    /// What each source covered for this device in the latest search (D22, D30); empty
+    /// before any search.
+    pub coverage: Vec<SourceCoverage>,
+    /// Set together with `DeviceView::no_driver_reason`: the reason, its evidence and
+    /// whether the search was complete (D30).
+    pub no_driver: Option<NoDriverExplanation>,
 }
 
 /// An install plan (`dry_run: false`) accepts only candidates that
@@ -189,6 +243,8 @@ pub enum HostPurpose {
     Metadata,
     Download,
     LinkOut,
+    /// The assistant's Messages API (D45): a JSON POST with the user's key, streamed.
+    Assistant,
 }
 
 /// One row of `crates/dm-sources/allowlist.json`, which is compiled in with `include_str!`
