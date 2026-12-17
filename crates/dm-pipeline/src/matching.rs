@@ -1219,9 +1219,9 @@ pub(crate) mod tests {
                 not_reached(SourceId::MicrosoftUpdateCatalog),
             ],
         );
-        // Only the Catalog is still to ask: no "up to date" mark until it has.
-        assert_eq!(partial.update.check, CheckState::CatalogPending);
-        assert_eq!(partial.update.status, DeviceStatus::Unknown);
+        // The Catalog is lenient: a device the other sources checked is up to date.
+        assert_eq!(partial.update.check, CheckState::Complete);
+        assert_eq!(partial.update.status, DeviceStatus::UpToDate);
         let left_out = evaluate_device(&installed, DeviceStatus::Unknown, &system(), &[], vec![]);
         assert_eq!(left_out.update.check, CheckState::LeftOut);
         assert_eq!(left_out.update.status, DeviceStatus::Unknown);

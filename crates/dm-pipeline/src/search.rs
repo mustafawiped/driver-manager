@@ -75,6 +75,12 @@ pub struct SearchConfig {
     pub grace: Duration,
     /// One Catalog lookup of a Windows Update draft (`resolve_package`, 9.2).
     pub resolve_timeout: Duration,
+    /// The Microsoft Update Catalog in a Quick check: a short, general look. The Catalog
+    /// answers slowly and is lenient (`CheckState::from_coverage`), so it never holds a
+    /// search up.
+    pub catalog_quick_budget: Duration,
+    /// The Catalog in a Detailed check: longer, still limited.
+    pub catalog_detailed_budget: Duration,
 }
 
 impl Default for SearchConfig {
@@ -85,7 +91,9 @@ impl Default for SearchConfig {
             windows_update_budget: Duration::from_secs(300),
             local_budget: Duration::from_secs(60),
             grace: Duration::from_secs(5),
-            resolve_timeout: Duration::from_secs(30),
+            resolve_timeout: Duration::from_secs(10),
+            catalog_quick_budget: Duration::from_secs(30),
+            catalog_detailed_budget: Duration::from_secs(120),
         }
     }
 }
@@ -96,11 +104,17 @@ const NO_LIMIT: Duration = Duration::from_secs(365 * 24 * 60 * 60);
 
 impl SearchConfig {
     /// A source's time limit; `None` in a Detailed check, which waits until every source
-    /// finishes or the user stops it. A Quick check stays short: the devices the Catalog
-    /// does not reach in it are checked one by one when the user opens them (a search for
-    /// that device and the Catalog only). Single requests keep their own timeouts (dm-net).
+    /// finishes or the user stops it. The Microsoft Update Catalog always has a short limit
+    /// (`catalog_quick_budget`, `catalog_detailed_budget`). Single requests keep their own
+    /// timeouts (dm-net).
     pub fn budget_for(&self, source: SourceId, depth: SearchDepth) -> Option<Duration> {
-        if depth == SearchDepth::Detailed {
+        if source == SourceId::MicrosoftUpdateCatalog {
+            Some(if depth == SearchDepth::Detailed {
+                self.catalog_detailed_budget
+            } else {
+                self.catalog_quick_budget
+            })
+        } else if depth == SearchDepth::Detailed {
             None
         } else if source == SourceId::WindowsUpdate {
             Some(self.windows_update_budget)
@@ -1748,8 +1762,8 @@ mod tests {
         let first = &summary.devices[0];
         let second = &summary.devices[1];
         assert_eq!(first.check, CheckState::Complete);
-        assert_eq!(second.check, CheckState::Partial);
-        // Incomplete: the answer is provisional and says so.
+        // The Catalog is lenient: its failure does not hold the device back.
+        assert_eq!(second.check, CheckState::Complete);
         assert_eq!(
             second.no_driver_reason,
             Some(NoDriverReason::NoOfficialSource)
@@ -2114,7 +2128,11 @@ mod tests {
         let catalog = SourceId::MicrosoftUpdateCatalog;
         assert_eq!(
             config.budget_for(catalog, SearchDepth::Quick),
-            Some(Duration::from_secs(300))
+            Some(config.catalog_quick_budget)
+        );
+        assert_eq!(
+            config.budget_for(catalog, SearchDepth::Detailed),
+            Some(config.catalog_detailed_budget)
         );
         assert_eq!(
             config.budget_for(SourceId::WindowsUpdate, SearchDepth::Quick),
@@ -2124,7 +2142,7 @@ mod tests {
             config.budget_for(SourceId::DriverStore, SearchDepth::Quick),
             Some(config.local_budget)
         );
-        for source in [catalog, SourceId::WindowsUpdate, SourceId::DriverStore] {
+        for source in [SourceId::WindowsUpdate, SourceId::DriverStore] {
             assert_eq!(config.budget_for(source, SearchDepth::Detailed), None);
         }
     }

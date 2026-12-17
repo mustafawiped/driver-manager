@@ -35,9 +35,8 @@ pub enum CheckState {
     /// At least one planned source did not finish for this device: it failed, ran out of
     /// budget, or left a capped Catalog list (D22). Answers are "search incomplete".
     Partial,
-    /// Every other planned source finished, and the Microsoft Update Catalog did not reach
-    /// the device (a Quick check's time ran out). No warning and no "up to date" mark:
-    /// opening the device checks it in the Catalog alone.
+    /// Kept for the UI bindings; no longer produced, since the Microsoft Update Catalog is
+    /// lenient (`from_coverage`).
     CatalogPending,
     /// Every planned source finished for this device with complete results.
     Complete,
@@ -45,23 +44,25 @@ pub enum CheckState {
 
 impl CheckState {
     /// Combines the per-source coverage of one device. An empty list means no source was
-    /// planned for it.
+    /// planned for it. The Microsoft Update Catalog is lenient: a Catalog that did not
+    /// reach the device, failed or capped its list never holds the device back, so a
+    /// device the other sources checked is complete ("up to date" when nothing newer was
+    /// found).
     pub fn from_coverage(coverage: &[SourceCoverage]) -> Self {
+        let catalog = |c: &SourceCoverage| c.source == SourceId::MicrosoftUpdateCatalog;
         if coverage.is_empty() {
             Self::LeftOut
-        } else if coverage
-            .iter()
-            .all(|c| c.state == CoverageState::NotReached)
+        } else if coverage.iter().any(|c| !catalog(c))
+            && coverage
+                .iter()
+                .all(|c| c.state == CoverageState::NotReached)
         {
             Self::NotCheckedYet
-        } else if coverage.iter().all(|c| c.state == CoverageState::Complete) {
+        } else if coverage
+            .iter()
+            .all(|c| c.state == CoverageState::Complete || catalog(c))
+        {
             Self::Complete
-        } else if coverage.iter().all(|c| {
-            c.state == CoverageState::Complete
-                || (c.source == SourceId::MicrosoftUpdateCatalog
-                    && c.state == CoverageState::NotReached)
-        }) {
-            Self::CatalogPending
         } else {
             Self::Partial
         }
@@ -271,25 +272,24 @@ mod tests {
         assert_eq!(state(&[Complete, NotReached]), CheckState::Partial);
         assert_eq!(state(&[Complete, Partial]), CheckState::Partial);
         assert_eq!(state(&[Failed]), CheckState::Partial);
-        // Windows Update done, the Catalog not reached: only the Catalog is still to ask.
-        let pending = [
-            coverage(Complete),
-            SourceCoverage {
-                source: SourceId::MicrosoftUpdateCatalog,
-                ..coverage(NotReached)
-            },
-        ];
+        let catalog = |state| SourceCoverage {
+            source: SourceId::MicrosoftUpdateCatalog,
+            ..coverage(state)
+        };
+        // The Catalog never holds a device back once the other sources checked it.
+        for c in [NotReached, Failed, Partial] {
+            assert_eq!(
+                CheckState::from_coverage(&[coverage(Complete), catalog(c)]),
+                CheckState::Complete
+            );
+        }
         assert_eq!(
-            CheckState::from_coverage(&pending),
-            CheckState::CatalogPending
+            CheckState::from_coverage(&[coverage(Failed), catalog(NotReached)]),
+            CheckState::Partial
         );
-        let failed = [
-            coverage(Failed),
-            SourceCoverage {
-                source: SourceId::MicrosoftUpdateCatalog,
-                ..coverage(NotReached)
-            },
-        ];
-        assert_eq!(CheckState::from_coverage(&failed), CheckState::Partial);
+        assert_eq!(
+            CheckState::from_coverage(&[coverage(NotReached), catalog(NotReached)]),
+            CheckState::NotCheckedYet
+        );
     }
 }

@@ -148,7 +148,12 @@ export function searchReducer(state: SearchState, action: SearchAction): SearchS
   }
 }
 
+/**
+ * A skipped source (off, not for this PC, no device to search) is dropped: a Dell or Lenovo
+ * line on another maker's PC says nothing useful.
+ */
 function finishSource(sources: SourceProgress[], report: SourceReport): SourceProgress[] {
+  if (report.outcome.state === "skipped") return sources.filter((s) => s.id !== report.source);
   if (!sources.some((s) => s.id === report.source)) return [...sources, { id: report.source, report }];
   return sources.map((s) => (s.id === report.source ? { ...s, report } : s));
 }
@@ -158,31 +163,25 @@ function finishSource(sources: SourceProgress[], report: SourceReport): SourcePr
 export type SourceState = "running" | "done" | "incomplete" | "stopped" | "skipped" | "failed";
 
 /**
- * The Catalog in a Quick check ran out of time with nothing else short: the devices it did
- * not reach are checked one by one when opened (`catalogPending`), so this is no warning.
+ * The Microsoft Update Catalog is lenient: a short, general look that never holds a search
+ * up. Once it reports, whether it ran out of time, failed or missed devices, it is done
+ * (the backend judges devices the same way, `CheckState::from_coverage`).
  */
-function quickCatalogLeftover(r: SourceReport, scope: SearchScope | undefined): boolean {
-  return (
-    scope?.kind === "all" &&
-    scope.depth === "quick" &&
-    r.source === "microsoft-update-catalog" &&
-    r.stopped === "outOfTime" &&
-    r.devicesPartial + r.devicesFailed === 0 &&
-    r.devicesNotReached > 0
-  );
+function catalogLenient(r: SourceReport): boolean {
+  return r.source === "microsoft-update-catalog" && r.outcome.state !== "skipped";
 }
 
 /**
  * One source's end state, from its report. "Incomplete" when it finished but some devices
  * are partial, failed or were not reached: the strip never calls that "done" (D40). The
- * one exception is the Catalog's leftover in a Quick check (`quickCatalogLeftover`).
+ * one exception is the Catalog (`catalogLenient`).
  */
-export function sourceState(progress: SourceProgress, runPhase: RunPhase, scope?: SearchScope): SourceState {
+export function sourceState(progress: SourceProgress, runPhase: RunPhase, _scope?: SearchScope): SourceState {
   const r = progress.report;
   if (r === null) return runPhase === "running" ? "running" : "stopped";
+  if (catalogLenient(r)) return "done";
   if (r.outcome.state === "failed") return "failed";
   if (r.outcome.state === "skipped") return "skipped";
-  if (quickCatalogLeftover(r, scope)) return "done";
   if (r.stopped !== null) return "stopped";
   if (r.devicesPartial + r.devicesFailed + r.devicesNotReached > 0) return "incomplete";
   return "done";
@@ -212,7 +211,6 @@ export function sourceStateText(progress: SourceProgress, runPhase: RunPhase, sc
     }
     case "done":
       if (r === null) return tr.search.done;
-      if (quickCatalogLeftover(r, scope)) return tr.search.quickCatalog(r.devicesComplete, r.devicesNotReached);
       return r.devicesTooManyResults > 0
         ? tr.search.doneNewestOnly(r.devicesPlanned, r.devicesTooManyResults)
         : tr.search.doneFor(r.devicesPlanned);
@@ -236,10 +234,7 @@ export function runSummary(run: SearchRun, names: (id: SourceId) => string): str
     return kept > 0 ? `${what} ${tr.search.keptBefore(kept)}` : what;
   }
   if (run.sources.length === 0) return `${took}${tr.search.noSource}`;
-  if (runComplete(run)) {
-    const left = run.sources.find((s) => s.report !== null && quickCatalogLeftover(s.report, run.scope))?.report;
-    return `${took}${left ? tr.search.completeQuickCatalog(left.devicesNotReached) : tr.search.complete}`;
-  }
+  if (runComplete(run)) return `${took}${tr.search.complete}`;
   const done = run.sources.filter((s) => sourceState(s, run.phase, run.scope) === "done").map((s) => names(s.id));
   const short = run.sources.filter((s) => sourceState(s, run.phase, run.scope) !== "done").map((s) => names(s.id));
   const finished = done.length === 0 ? "" : tr.search.finishedNames(joinNames(done));

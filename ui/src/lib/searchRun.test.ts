@@ -70,16 +70,24 @@ describe("sourceStateText", () => {
   it("calls devices over the Catalog's cap done, and says only their newest results were read", () => {
     expect(text(report(97, 97, 0, 16))).toBe(tr.search.doneNewestOnly(97, 16));
     expect(text(report(97, 97, 0, 0))).toBe(tr.search.doneFor(97));
-    expect(text(report(97, 96, 1, 16))).toBe(tr.search.incompleteFor(1));
+    // Another source with a partly checked device is incomplete.
+    expect(text({ ...report(97, 96, 1, 0), source: "windows-update" })).toBe(tr.search.incompleteFor(1));
   });
 
-  it("calls the Catalog done when a Quick check ran out of time, and names the devices left for later", () => {
-    const short = { ...report(40, 17, 0, 0), stopped: "outOfTime", devicesNotReached: 23 } as typeof report extends (...a: never[]) => infer R ? R : never;
+  it("calls the Catalog done whatever happened to it, in any depth", () => {
+    const short = { ...report(40, 17, 1, 0), stopped: "outOfTime", devicesNotReached: 22 } as typeof report extends (...a: never[]) => infer R ? R : never;
     const progress = { id: short.source, report: short };
     expect(sourceState(progress, "finished", ALL)).toBe("done");
-    expect(sourceStateText(progress, "finished", ALL)).toBe(tr.search.quickCatalog(17, 23));
-    // Not in a Detailed check, and not when a device failed or was only partly checked.
-    expect(sourceState(progress, "finished", { kind: "all", depth: "detailed" })).toBe("stopped");
-    expect(sourceState({ ...progress, report: { ...short, devicesPartial: 1 } }, "finished", ALL)).toBe("stopped");
+    expect(sourceState(progress, "finished", { kind: "all", depth: "detailed" })).toBe("done");
+    const failed = { ...short, outcome: { state: "failed", detail: { message: "x" } } } as unknown as typeof short;
+    expect(sourceState({ ...progress, report: failed }, "finished", ALL)).toBe("done");
+  });
+
+  it("drops skipped sources from the run", () => {
+    let s = started();
+    const skipped = { ...report(0, 0, 0, 0), source: "dell", outcome: { state: "skipped", detail: "not this PC" } } as unknown as SearchSummary["sources"][number];
+    s = searchReducer(s, { type: "event", id: 1, event: { kind: "sourceStarted", data: "dell" } } as never);
+    s = searchReducer(s, { type: "event", id: 1, event: { kind: "sourceFinished", data: skipped } } as never);
+    expect(s.run?.sources).toEqual([]);
   });
 });

@@ -877,7 +877,7 @@ mod tests {
         let partial = SourceCoverage {
             too_many_results: false,
             state: CoverageState::Partial,
-            ..complete(SourceId::MicrosoftUpdateCatalog)
+            ..complete(SourceId::WindowsUpdate)
         };
         let o = outcome(&missing, vec![], vec![partial]);
         let n = o.no_driver.unwrap();
