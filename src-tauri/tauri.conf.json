@@ -1,6 +1,6 @@
 {
   "productName": "Driver Manager",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "identifier": "local.drivermanager.desktop",
   "build": {
     "devUrl": "http://localhost:1420",
