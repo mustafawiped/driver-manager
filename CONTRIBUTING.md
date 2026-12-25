@@ -1,6 +1,7 @@
 # Contributing
 
-Issues and pull requests are welcome in English or Turkish.
+Issues and pull requests are welcome in English or Turkish. Contributions are accepted under the
+project's [MIT license](LICENSE).
 
 ## What helps most now
 

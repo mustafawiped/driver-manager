@@ -128,3 +128,8 @@ The design is in [ARCHITECTURE.md](docs/ARCHITECTURE.md) and [CONTRACTS.md](docs
 interface in [DESIGN.md](ui/DESIGN.md).
 
 Much of this code was written with an AI coding assistant (Claude); the commits say so.
+
+## License
+
+[MIT](LICENSE). The Archivo font in `ui/src/assets/fonts` keeps
+[its own license](ui/src/assets/fonts/ARCHIVO-LICENSE.txt), the SIL Open Font License.

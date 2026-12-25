@@ -121,3 +121,8 @@ test sonuçları. Türkçe yazabilirsin. Kurulum, denetimler ve kod düzeni
 [CONTRIBUTING.md](CONTRIBUTING.md) içinde (İngilizce).
 
 Kodun büyük bölümü bir yapay zekâ kodlama asistanıyla (Claude) yazıldı; bu, commit'lerde de yazıyor.
+
+## Lisans
+
+[MIT](LICENSE). `ui/src/assets/fonts` içindeki Archivo yazı tipi
+[kendi lisansını](ui/src/assets/fonts/ARCHIVO-LICENSE.txt), SIL Open Font License'ı korur.
