@@ -1,0 +1,368 @@
+/* The Updates page: the two checks, a check that runs, and the table of drivers with the
+   installed version beside the new one. Columns line up through one grid, set per width. */
+
+.updates {
+  --columns: 20px minmax(0, 2.6fr) minmax(104px, 1fr) minmax(104px, 1fr);
+}
+
+.updates-scroll {
+  flex: 1;
+  min-height: 0;
+  padding-bottom: var(--space-6);
+}
+
+.updates-state {
+  padding: 0 calc(var(--page-pad-x) - 12px);
+}
+
+/* Before a check: the two ways to start, what each covers and how long it takes. */
+.check-choices {
+  margin: var(--space-6) var(--page-pad-x) 0;
+  border-top: 1px solid var(--rule);
+}
+
+.check-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-8);
+  padding: 18px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.check-name {
+  font-size: var(--text-16);
+  font-weight: var(--weight-medium);
+}
+
+.check-note {
+  max-width: 54ch;
+  margin-top: 2px;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+.check-choice .button {
+  flex: none;
+  min-width: 204px;
+}
+
+/* A check that runs, or that missed something. */
+.check-progress {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--page-pad-x) 0;
+}
+
+.check-progress .search-sources {
+  padding-left: 0;
+}
+
+/* The table */
+
+.update-columns {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: var(--columns);
+  align-items: center;
+  column-gap: var(--space-3);
+  height: 36px;
+  margin-top: var(--space-4);
+  padding: 0 var(--page-pad-x);
+  border-bottom: 1px solid var(--rule);
+  background: var(--sheet);
+  color: var(--ink-3);
+  font-size: var(--text-13);
+}
+
+.update-column-device {
+  grid-column: 2;
+}
+
+.update-list {
+  padding: 0 calc(var(--page-pad-x) - 12px);
+}
+
+.update-item {
+  position: relative;
+}
+
+.update-item + .update-item::before {
+  position: absolute;
+  top: 0;
+  right: 12px;
+  left: 12px;
+  height: 1px;
+  background: var(--rule);
+  content: "";
+}
+
+.update-row {
+  display: grid;
+  grid-template-columns: var(--columns);
+  align-items: center;
+  column-gap: var(--space-3);
+  width: 100%;
+  min-height: 56px;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  scroll-margin: 40px 0 8px;
+}
+
+.update-row:hover {
+  background: var(--hover);
+}
+
+.update-row:focus-visible {
+  outline-offset: -2px;
+}
+
+/* A column for the ticks, in front of the icons; rows without one keep the same edges. */
+.update-check {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.update-item > .update-check {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  z-index: 1;
+  margin-top: -9px;
+}
+
+.is-pickable .update-row {
+  padding-left: 46px;
+}
+
+.update-columns:has(.update-check) {
+  position: sticky;
+  padding-left: calc(var(--page-pad-x) + 34px);
+}
+
+.update-columns > .update-check {
+  position: absolute;
+  top: 9px;
+  left: var(--page-pad-x);
+}
+
+.update-main {
+  display: grid;
+  min-width: 0;
+}
+
+.update-name {
+  overflow: hidden;
+  font-weight: var(--weight-medium);
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.update-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  color: var(--ink-3);
+  font-size: var(--text-13);
+  line-height: 18px;
+}
+
+.update-risk {
+  color: var(--missing);
+}
+
+/* Two columns of the row; one line under the name on a narrow page. */
+.update-versions {
+  display: contents;
+}
+
+.update-release {
+  display: grid;
+  min-width: 0;
+}
+
+.update-version {
+  overflow-wrap: anywhere;
+  font-size: var(--text-13);
+  line-height: 20px;
+}
+
+.update-date,
+.update-version.is-none {
+  color: var(--ink-3);
+  font-size: var(--text-13);
+  line-height: 18px;
+}
+
+.update-old .update-version {
+  color: var(--ink-2);
+}
+
+.update-new .update-version.mono {
+  font-weight: 650;
+}
+
+.update-new .bone {
+  width: 72%;
+}
+
+.update-status {
+  grid-column: 3 / -1;
+  justify-self: end;
+}
+
+.update-section {
+  margin-top: var(--space-8);
+}
+
+.update-section-title {
+  padding: 0 var(--page-pad-x);
+  font-size: var(--text-16);
+  font-weight: var(--weight-medium);
+}
+
+.update-section-lead {
+  max-width: calc(68ch + 2 * var(--page-pad-x));
+  margin-bottom: var(--space-2);
+  padding: 0 var(--page-pad-x);
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+.update-skeleton {
+  display: grid;
+  gap: 8px;
+  align-content: center;
+  height: 56px;
+  padding: 0 12px;
+}
+
+.skeleton.update-list {
+  margin-top: var(--space-4);
+}
+
+/* Selection is ink inversion, as in the device list. */
+.update-row[aria-current="true"] {
+  background: var(--select-bg);
+  color: var(--select-ink);
+}
+
+.update-row[aria-current="true"]:focus-visible {
+  outline-color: var(--select-ink);
+  outline-offset: -4px;
+}
+
+.update-row[aria-current="true"] :is(.update-facts, .update-risk, .update-icon, .update-date, .update-version) {
+  color: var(--select-ink-2);
+}
+
+.update-row[aria-current="true"] .update-new .update-version {
+  color: var(--select-ink);
+}
+
+.update-row[aria-current="true"] .badge {
+  border-color: var(--select-ink-2);
+  background: transparent;
+  color: var(--select-ink);
+}
+
+.update-item:has([aria-current="true"]) > .update-check {
+  accent-color: var(--select-ink);
+}
+
+/* A narrow page (small windows, or beside an open device): the versions move under the name. */
+@container page (max-width: 640px) {
+  .update-list,
+  .update-columns {
+    --columns: 20px minmax(0, 1fr);
+  }
+
+  .update-column-old,
+  .update-column-new,
+  .update-status {
+    display: none;
+  }
+
+  .update-versions {
+    display: flex;
+    flex-wrap: wrap;
+    grid-column: 2;
+    column-gap: var(--space-2);
+  }
+
+  .update-new::before {
+    margin-right: var(--space-2);
+    color: var(--ink-3);
+    content: "→";
+  }
+
+  .update-row[aria-current="true"] .update-new::before {
+    color: var(--select-ink-2);
+  }
+
+  .update-release {
+    display: flex;
+  }
+
+  /* A driver without a version is told apart by its date. */
+  .update-version:not(.is-none) + .update-date,
+  .update-version.is-none:has(+ .update-date) {
+    display: none;
+  }
+
+  .update-new .update-date {
+    color: var(--ink);
+    line-height: 20px;
+  }
+
+  .update-row[aria-current="true"] .update-new .update-date {
+    color: var(--select-ink);
+  }
+}
+
+@container page (max-width: 480px) {
+  .check-choice {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .updates-state,
+  .update-list {
+    padding: 0 4px;
+  }
+
+  .check-choices {
+    margin: var(--space-4) 16px 0;
+  }
+
+  .check-progress {
+    padding: var(--space-3) 16px 0;
+  }
+
+  .update-columns,
+  .update-columns:has(.update-check) {
+    padding-left: 16px;
+  }
+
+  .update-columns:has(.update-check) {
+    padding-left: 50px;
+  }
+
+  .update-columns > .update-check {
+    left: 16px;
+  }
+
+  .update-section-title,
+  .update-section-lead {
+    padding: 0 16px;
+  }
+}

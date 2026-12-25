@@ -87,7 +87,7 @@ export function Progress({ job, deviceName, onCancel, onClose, onShowHistory, on
   return (
     <div className="detail-scroll scroll">
       <article className="detail-content" aria-labelledby={titleId} aria-busy={running}>
-        <header className="detail-head">
+        <header className="detail-head has-icon">
           <span className="detail-icon">
             <HeadIcon size={20} className={cx(running && "spin")} />
           </span>

@@ -47,17 +47,11 @@
   column-gap: var(--space-2);
   height: var(--group-height);
   padding: 0 12px;
-  border-block: 1px solid var(--rule);
-  background: var(--sheet-2);
 }
 
 .skeleton-group + .skeleton-row,
 .skeleton-row + .skeleton-group {
   margin-top: 2px;
-}
-
-.skeleton-group + .skeleton-group {
-  margin-top: -1px;
 }
 
 .skeleton-row {

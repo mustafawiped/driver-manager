@@ -1,11 +1,14 @@
 import "@fontsource-variable/atkinson-hyperlegible-next";
 import "@fontsource-variable/atkinson-hyperlegible-mono";
+import "./styles/fonts.css";
 import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/controls.css";
 import "./styles/app.css";
 import "./styles/list.css";
 import "./styles/detail.css";
+import "./styles/die.css";
+import "./styles/updates.css";
 import "./styles/decoder.css";
 import "./styles/states.css";
 import "./styles/search.css";

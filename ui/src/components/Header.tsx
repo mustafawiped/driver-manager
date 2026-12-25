@@ -1,28 +1,22 @@
-import { BotMessageSquare, History, LoaderCircle, RotateCw, ScanSearch, Search, SlidersHorizontal } from "lucide-react";
+import { LoaderCircle, RotateCw } from "lucide-react";
 import type { SearchDepth } from "../bindings/SearchDepth";
-import type { SystemInfo } from "../bindings/SystemInfo";
-import { tr } from "../i18n";
+import { formatCount, tr } from "../i18n";
 import { cx } from "../lib/cx";
-import { pcDisplayName } from "../lib/system";
 import { AppMark } from "./AppMark";
-import { FormFactorIcon } from "./FormFactorIcon";
+
+/** The pages the header's tabs open. A job's page has no tab: its strip leads there. */
+export type Tab = "updates" | "devices" | "assistant" | "history" | "settings";
 
 interface HeaderProps {
-  system: SystemInfo | null;
-  /** The "This PC" overview is what the detail pane shows. */
-  overviewShown: boolean;
-  onShowOverview(): void;
-  /** The Settings view is what the detail pane shows. */
-  sourcesShown: boolean;
-  onShowSources(): void;
-  /** The History view is what the detail pane shows. */
-  historyShown: boolean;
-  onShowHistory(): void;
-  /** The assistant is what the detail pane shows. */
-  assistantShown: boolean;
+  /** The open page; `null` while a job's progress is shown. */
+  tab: Tab | null;
+  onTab(tab: Tab): void;
+  /** Drivers that can be updated. */
+  updateCount: number;
+  /** How far a check of the whole PC got, 0 to 100; `null` when none runs. */
+  percent: number | null;
   /** Claude is writing a reply. */
   assistantBusy: boolean;
-  onShowAssistant(): void;
   /**
    * Why scanning is unavailable for a reason other than a search or a scan (a job changes
    * drivers, so the inventory is changing); `null` otherwise.
@@ -42,17 +36,21 @@ interface HeaderProps {
   onSearch(depth: SearchDepth): void;
 }
 
+const TABS: readonly { id: Tab; label: string; title?: string }[] = [
+  { id: "updates", label: tr.updates.name },
+  { id: "devices", label: tr.devices.heading },
+  { id: "assistant", label: tr.assistant.name, title: tr.assistant.headerTitle },
+  { id: "history", label: tr.app.history, title: tr.app.historyTitle },
+  { id: "settings", label: tr.app.settings, title: tr.app.settingsTitle },
+];
+
+/** Where you are on the left, what acts on the PC on the right. */
 export function Header({
-  system,
-  overviewShown,
-  onShowOverview,
-  sourcesShown,
-  onShowSources,
-  historyShown,
-  onShowHistory,
-  assistantShown,
+  tab,
+  onTab,
+  updateCount,
+  percent,
   assistantBusy,
-  onShowAssistant,
   scanBlocked,
   scanning,
   onScan,
@@ -67,91 +65,61 @@ export function Header({
     <header className="header">
       <div className="brand">
         <AppMark />
-        <span>Driver Manager</span>
+        <span className="brand-name">Driver Manager</span>
       </div>
-      <button
-        type="button"
-        className="identity"
-        aria-current={overviewShown ? "true" : undefined}
-        title={tr.app.overviewTitle}
-        onClick={onShowOverview}
-      >
-        <FormFactorIcon formFactor={system?.formFactor ?? "unknown"} />
-        <span className="identity-name">{system === null ? tr.common.thisPc : pcDisplayName(system)}</span>
-      </button>
+      <nav className="header-nav">
+        {TABS.map(({ id, label, title }) => (
+          <button
+            key={id}
+            type="button"
+            className="nav-item"
+            data-action={id}
+            aria-current={tab === id ? "page" : undefined}
+            title={title}
+            onClick={() => onTab(id)}
+          >
+            {label}
+            {id === "updates" && percent !== null ? <span className="nav-count num">{tr.search.percent(percent)}</span> : null}
+            {id === "updates" && percent === null && updateCount > 0 ? (
+              <span className="nav-count num">
+                <span aria-hidden="true">{formatCount(updateCount)}</span>
+                <span className="sr-only">{tr.updates.tabCount(updateCount)}</span>
+              </span>
+            ) : null}
+            {id === "assistant" && assistantBusy ? <LoaderCircle size={14} className="spin" /> : null}
+          </button>
+        ))}
+      </nav>
       <div className="header-actions">
-        <button
-          type="button"
-          className="button header-view header-assistant"
-          data-action="assistant"
-          aria-current={assistantShown ? "true" : undefined}
-          title={tr.assistant.headerTitle}
-          onClick={onShowAssistant}
-        >
-          {assistantBusy ? <LoaderCircle className="spin" /> : <BotMessageSquare />}
-          {/* Narrow windows show the icon only; the name stays for screen readers. */}
-          <span className="header-view-label">{tr.assistant.name}</span>
-        </button>
-        <button
-          type="button"
-          className="button header-view"
-          data-action="history"
-          aria-current={historyShown ? "true" : undefined}
-          title={tr.app.historyTitle}
-          onClick={onShowHistory}
-        >
-          <History />
-          <span className="header-view-label">{tr.app.history}</span>
-        </button>
-        <button
-          type="button"
-          className="button header-view header-sources"
-          aria-current={sourcesShown ? "true" : undefined}
-          title={tr.app.settingsTitle}
-          onClick={onShowSources}
-        >
-          <SlidersHorizontal />
-          <span className="header-view-label">{tr.app.settings}</span>
-        </button>
         {/* aria-disabled, not disabled: a disabled button would drop keyboard focus to the page. */}
         <button
           type="button"
-          className="button"
+          className="button header-scan"
           aria-disabled={scanUnavailable || undefined}
-          title={searching ? tr.common.searchRuns : (scanBlocked ?? undefined)}
+          aria-label={scanning ? tr.app.scanning : tr.app.scanAgain}
+          title={searching ? tr.common.searchRuns : (scanBlocked ?? tr.app.scanAgain)}
           onClick={() => {
             if (!scanUnavailable) onScan();
           }}
         >
           <RotateCw className={cx(scanning && "spin")} />
-          {scanning ? tr.app.scanning : tr.app.scanAgain}
         </button>
-        <button
-          type="button"
-          className="button"
-          data-action="search-detailed"
-          aria-disabled={searchUnavailable || undefined}
-          title={searchBlocked ?? tr.app.detailedCheckTitle}
-          onClick={() => {
-            if (!searchUnavailable) onSearch("detailed");
-          }}
-        >
-          {searchingDepth === "detailed" ? <LoaderCircle className="spin" /> : <ScanSearch />}
-          {searchingDepth === "detailed" ? tr.app.searching : tr.app.detailedCheck}
-        </button>
-        <button
-          type="button"
-          className="button button-primary"
-          data-action="search"
-          aria-disabled={searchUnavailable || undefined}
-          title={searchBlocked ?? tr.app.quickCheckTitle}
-          onClick={() => {
-            if (!searchUnavailable) onSearch("quick");
-          }}
-        >
-          {searchingDepth === "quick" ? <LoaderCircle className="spin" /> : <Search />}
-          {searchingDepth === "quick" ? tr.app.searching : tr.app.quickCheck}
-        </button>
+        {(["detailed", "quick"] as const).map((depth) => (
+          <button
+            key={depth}
+            type="button"
+            className="button"
+            data-action={depth === "quick" ? "search" : "search-detailed"}
+            aria-disabled={searchUnavailable || undefined}
+            title={searchBlocked ?? (depth === "quick" ? tr.app.quickCheckTitle : tr.app.detailedCheckTitle)}
+            onClick={() => {
+              if (!searchUnavailable) onSearch(depth);
+            }}
+          >
+            {searchingDepth === depth ? <LoaderCircle className="spin" /> : null}
+            {depth === "quick" ? tr.app.quickCheck : tr.app.detailedCheck}
+          </button>
+        ))}
       </div>
     </header>
   );

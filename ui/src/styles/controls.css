@@ -14,6 +14,9 @@
   font-size: var(--text-13);
   font-weight: var(--weight-medium);
   white-space: nowrap;
+  transition:
+    background-color var(--fade) var(--ease),
+    border-color var(--fade) var(--ease);
 }
 
 .button:hover:not(:disabled, [aria-disabled="true"]) {
@@ -38,6 +41,38 @@
 .button:disabled svg,
 .button[aria-disabled="true"] svg {
   color: var(--ink-3);
+}
+
+/* The one main action of a screen: gold, like the pads that lead off the die. */
+.button-primary {
+  border-color: var(--gold-edge);
+  background: var(--gold);
+  color: var(--gold-ink);
+}
+
+.button-primary svg {
+  color: currentColor;
+}
+
+.button-primary:hover:not(:disabled, [aria-disabled="true"]) {
+  background: var(--gold-hover);
+}
+
+.button-primary:active:not(:disabled, [aria-disabled="true"]) {
+  background: var(--gold-press);
+}
+
+.button-primary[aria-disabled="true"] {
+  border-color: var(--rule-strong);
+  background: var(--sheet-2);
+  color: var(--ink-3);
+}
+
+/* The action a page ends in. */
+.button-large {
+  height: 40px;
+  padding: 0 18px;
+  font-size: var(--text-14);
 }
 
 .icon-button {
@@ -98,12 +133,35 @@
   }
 }
 
+/* Marked while a switch behind it is on. */
+.list-options {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+}
+
+.list-options[aria-expanded="true"] {
+  background: var(--sheet-2);
+}
+
+.list-options.is-on {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+
+.list-options.is-on svg {
+  color: var(--sheet);
+}
+
 /* Filter box */
 
 .filter {
   display: flex;
+  flex: 1;
   align-items: center;
-  height: 32px;
+  min-width: 0;
+  height: 36px;
   border: 1px solid var(--rule-strong);
   border-radius: var(--radius-control);
   background: var(--sheet);

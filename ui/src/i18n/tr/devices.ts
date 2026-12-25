@@ -11,15 +11,13 @@ export const devices = {
   onlyHidden: "Windows yalnızca gizli cihazlar bildirdi.",
   noMatch: (query: string) => `“${query}” ile eşleşen cihaz yok.`,
   clearFilter: "Filtreyi temizle",
+  viewOptions: "Listede gösterilenler",
   showDisconnected: "Bağlı olmayan cihazları göster",
   showHidden: "Gizli cihazları göster",
   showLeftOut: "Arama dışı cihazları göster",
-  selected: (n: number) => `${formatCount(n)} seçili`,
   clearSelection: "Temizle",
-  selectable: (n: number) => `${formatCount(n)} cihaz için kurulabilir güncelleme var`,
   selectAll: (n: number) => `Tümünü seç (${formatCount(n)})`,
   selectAllTitle: "Kurulabilir güncellemesi olan her cihazın en iyi adayını seçer",
-  installSelected: "Seçilenleri kur",
   installSelectedTitle: "Kurulumu planlar ve onayınız için gösterir",
 
   // The filter field.
@@ -31,6 +29,8 @@ export const devices = {
 
   // Groups and rows.
   groupCount: " cihaz",
+  /** In a group's header: devices whose driver is missing or fails. */
+  groupFaults: (n: number) => `${formatCount(n)} sorunlu`,
   otherDevices: "Diğer cihazlar",
   noDriverInstalled: "Sürücü kurulu değil",
   builtInClassDriver: "Yerleşik sınıf sürücüsü",

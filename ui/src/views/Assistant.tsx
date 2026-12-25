@@ -1,5 +1,4 @@
 import {
-  BotMessageSquare,
   CircleExclamationPoint,
   Globe,
   Info,
@@ -87,9 +86,6 @@ export function AssistantView(props: AssistantViewProps) {
   return (
     <article className="assistant" aria-labelledby={titleId}>
       <header className="detail-head assistant-head">
-        <span className="detail-icon">
-          <BotMessageSquare size={20} />
-        </span>
         <div>
           <h1 id={titleId} className="detail-title">
             {T.name}

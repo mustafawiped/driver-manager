@@ -1,72 +1,77 @@
 # Driver Manager UI: design
 
-## Concept: "Bill of materials"
+## Concept: the work first, the chip beside it
 
-The app reads the PC the way an engineer reads a board: a calm, exact inventory in which
-every value is something Windows reported. Machine strings are first-class: mono,
-selectable, copyable and decoded. The chrome stays quiet. The one memorable element is
-the **register-map decoder**, which draws the hardware ID and the driver rank as a
-datasheet field diagram: joined cells, the value on top in mono, the field name and its
-meaning below. The rank is a true register: a grid with one track per bit, so its cells
-are exactly 8, 8, 4 and 12 bits wide, padding included, each with its bit range (31–24 …).
-That is where the boldness goes; everything else is disciplined.
+The app opens on what there is to do: **Updates**, one list of the drivers that can be
+updated, each with its installed and its new version, ticked and installed with one button.
+Beside it stands the **die**: this PC drawn as a chip under a microscope, one region per setup
+class and one block per device, as a live map of the same facts.
+
+The die carries information, not decoration:
+
+- **Height is attention.** Settled devices lie low, updates stand up like towers with a pale
+  edge, missing or failing drivers stand red. Before a search the skyline is even.
+- **Lit by the search.** Blocks a running search has not reached go dark, and light up as
+  results stream in. The gold bond pads around the die light up clockwise as its progress, and
+  as an install's.
+- **A way in.** Pointing at a block or at a list row names the block. A click opens the device;
+  the panel widens, the die shrinks to a band at its top and the camera flies to the block.
+  Dragging turns the die, the wheel comes closer.
+- **Stable.** Patterns and heights are seeded from the instance ID.
+- **Never the only way.** The lists have every device, status and action in words. To
+  assistive technology the die is one labelled image and not a tab stop. Without WebGL2 its
+  panel stays plain and dark, and nothing else changes.
+
+The second signature is the **register-map decoder**, which draws the hardware ID and the
+driver rank as a datasheet field diagram, one grid track per bit.
 
 ## Principles
 
-1. **Colour is a signal.** Neutrals everywhere; hue only for status and the
-   status-carrying decoder cells. Selection is ink inversion (dark bar in light, light
-   bar in dark). Badges inside a selected row switch to a monochrome outline.
-2. **Evidence over decoration.** No gradients, decorative shadows, stat cards, caps
-   eyebrows or `A · B · C` meta strings. Every signal is text plus icon, never colour
-   alone. Copy is sentence case, from the user's view. Say a thing once: a fact that is
-   true of every row ("No update search has run yet.") goes in the summary, not on 52 rows.
-3. **Density in the list, air in the detail.** Two-line rows (44px) in groups with
-   sticky headers; the detail column is at most 760px wide, left-aligned, 40px between
-   sections.
-4. **Radii by hierarchy.** Panes 10px, decoder strip and callouts 8px (square inner
-   cells), controls 6px, badges pill.
-5. **Motion only in answer to an action.** Detail cross-fade 120ms, group collapse
-   160ms, decoder cells draw in once with a staggered start (all done by 240ms). All of
-   it, and the skeleton pulse, stops under `prefers-reduced-motion`.
+1. **One gold button.** Gold is the bond pads' colour. It fills the one main action of a view
+   (install, start a check, confirm a plan) and progress, nothing else. Selection and focus are
+   ink; hue otherwise belongs to the die, to the class icons (its legend) and to status.
+2. **Evidence beside the finding.** A row says what is installed, what is new, from when and
+   from which source. A version the source does not report is said to be missing, not guessed.
+3. **Text plus icon, never colour alone.** Copy is sentence case, from the user's view. Say a
+   thing once.
+4. **Picked for you, decided by you.** After a check of the whole PC every installable update
+   is ticked, unless something was picked already. Nothing changes before the plan is
+   confirmed, and the plan's button comes after what it confirms, never pinned over it.
+5. **Places on the left, actions on the right.** Updates, Devices, Assistant, History and
+   Settings say where you are; Scan again and the two checks do something.
+6. **Radii by hierarchy.** Panes 14px, decoder strip and callouts 8px, controls 8px, badges pill.
+   No cards in cards, no gradients, no glass.
+7. **Motion answers an action.** The camera takes 900ms to a device or back; blocks rise or
+   sink in 620ms. The blocks rise out of the wafer once, at the first scan. At rest nothing is
+   drawn. All of it stops under `prefers-reduced-motion`.
+
+## The die (code)
+
+`lib/die.ts` is pure and unit-tested: the layout (squarified treemap), tones, film colours,
+and the camera (`project`, `unproject`, `wholeDie`). `components/dieShader.ts` has the GLSL: a
+procedural floorplan on every block, metal layers on the walls, the wafer.
+`components/dieRenderer.ts` owns the canvas, moves the camera and tells the page where to put
+its names. `components/Die.tsx` is the React side; the canvas fills its host, and the camera
+keeps its flight when that changes size. A name is drawn only where its whole text fits.
+`components/HomePlate.tsx` sets the PC's name, how many devices are up to date, and the key.
+`lib/dieHover.ts` shares the device under the pointer with the list.
 
 ## Tokens (`src/styles/tokens.css`)
 
-The brief's palette is used as given, for both schemes via `prefers-color-scheme`, with
-one token changed in each scheme for contrast. `--ink-3` (12–13px secondary text) sits
-on the decoder's tinted cells and on hovered group headers as well as on the sheets, and
-the brief's values fell short there:
-
-| Token | Brief | Shipped | Lowest pair, brief → shipped |
-| --- | --- | --- | --- |
-| `--ink-3` light | `#6A7383` | `#626B7B` | on `--problem-bg` 4.18 → 4.70; on `--paper` 4.38 → 4.92 |
-| `--ink-3` dark | `#8790A0` | `#949DAD` | on `--problem-bg` 4.33 → 5.09; on `--ok-bg` 4.36 → 5.13 |
-
-Every text pair passes 4.5:1. Measured with translucent fills composited over the sheet
-they sit on:
-
-| Text on fill | Light | Dark |
-| --- | --- | --- |
-| `--ink-3` on `--sheet` / `--sheet-2` / `--paper` | 5.37 / 5.06 / 4.92 | 6.45 / 6.06 / 6.92 |
-| `--ink-3` on `--ok-bg` / `--problem-bg` (decoder cells) | 4.74 / 4.70 | 5.13 / 5.09 |
-| `--ink-3` on `--neutral-bg` (hovered group header) / row hover | 4.74 / 4.91 | 5.31 / 5.73 |
-| `--ink-2` on `--ok-bg` / `--problem-bg` (cell meanings) | 6.43 / 6.38 | 6.56 / 6.51 |
-| Status on its own tint: ok / update / missing / problem / neutral | 4.77 / 6.46 / 4.98 / 5.75 / 5.12 | 6.33 / 5.93 / 6.57 / 6.10 / 5.64 |
-| `--select-ink-2` on `--select-bg` (selected row, second line) | 9.58 | 7.05 |
-
-Tokens added on top of the brief: `--hover` / `--press` (faint ink washes),
-`--skeleton`, `--select-ink-2` (72% select ink), `--focus` (= ink: focus rings are a 2px
-ink outline, drawn inside rows, group headers and pane scrollers, which sit in clipped
-panes), a 4px spacing scale (`--space-1`…`--space-12`), layout (`--gutter` 12px,
-`--header-height` 52px, `--list-width` clamp(360px, 32vw, 440px), `--row-height` 44px,
-`--group-height` 32px, `--detail-pad-x` 40px, `--detail-max` 760px) and motion (`--fade`
-120ms, `--collapse` 160ms, one ease curve).
+What lies on the die's panel (`.on-stage`) uses the dark set in both schemes. The panes are
+graphite with a trace of teal, light or dark, via `prefers-color-scheme`. `--gold*` is the main
+action and progress; `--gold-line` is its darker form for thin marks on a light pane. Every text pair keeps at least
+4.5:1 on the fill it sits on, translucent fills included; class icons, whose film colour is
+mixed 28% towards the ink, keep at least 3:1.
 
 ## Type
 
-Atkinson Hyperlegible Next (UI) and Atkinson Hyperlegible Mono (machine strings only:
+Archivo at 118 to 125% width sets titles only, like the marking on a chip's package
+(`--font-title`, kept in `src/assets/fonts` under the OFL). Atkinson Hyperlegible Next (UI) and Atkinson Hyperlegible Mono (machine strings only:
 IDs, INF names, versions, hex; never labels), bundled through fontsource. Hardware IDs
 mix 0/O/D, 1/I/l and 8/B; a hyperlegible face keeps them apart. Scale 12, 13, 14
-(body, list), 16 (section titles), 20, 26 (device name), 32 (PC model); weights
+(body, list), 16 (section titles), 20, 26 (device name), 28 (page titles), 40 (PC model in its
+details); weights
 400 / 550 / 700, line-height 1.45 body and 1.15 titles. Counts and the summary use
 tabular figures. Long machine strings wrap only just after `\ & / . - }`
 (`lib/machineText.ts`, rendered as `<wbr>`), with `text-wrap: balance`, so a token such as
@@ -74,24 +79,27 @@ tabular figures. Long machine strings wrap only just after `\ & / . - }`
 
 ## Layout
 
-Window 1280×800 by default, 960×640 minimum. A 52px header shares the workspace's
-columns: the app mark sits on the filter's left edge, the PC identity button (outlined at
-rest with `--ink-3` mixed 80% into the paper, at least 3:1; while the overview shows it is
-filled and gets a 2px ink bar along its bottom edge: it is the way back to it) starts where the detail
-content starts, and Scan again ends on the detail pane's right edge. Banners (managed,
-read-only) appear only when true.
+Window 1280×800 by default, 960×640 minimum. A 56px header holds the app mark, the five
+places as words, and the actions; up to 1080px the mark stands for the name. Banners appear
+only when true.
 
-The list pane holds the filter (the match count, "24 of 52", sits at its end while a
-filter is active, so nothing above the list moves as you type), the
-disconnected-devices and hidden-devices switches (both off by default; they share a line or
-stack, and are disabled while a scan runs), the summary and the grouped rows. Counts and the
-summary cover only the devices shown. The summary is sentences:
-the count, then only the non-zero findings, each a button that filters the list to its
-devices, then "No update search has run yet." on its own line. Rows give the name 290px
-at 960: the column before it holds only the condition icon (the 40px checkbox column
-opens only when some row is installable, Phase 3), rows carry no "Unknown" badge until a
-search has run, and the second line puts the provider (short brand, "Intel") before the
-version, so the provider truncates and the version stays whole. A name keeps a short trailing
+Below it are two panes. The **page** takes the room; the **side** (`--side-width`, 290 to
+440px) holds the die and the PC's name. Opening a device or the PC's details turns this round:
+the list keeps `--list-width` (372 to 460px) and the side takes the rest, with the die as a
+band above the content. The close button, or Esc in the panel or the list, closes it and gives
+focus back to the row. Updates and Devices stay mounted, so scroll and filter survive a visit
+elsewhere.
+
+**Updates** is a table (tick, device with its source, installed, new). When its page is 640px
+or narrower the two versions move under the name. Offers only Windows Update can install and
+devices with a fault follow in sections of their own, without ticks. The footer keeps the count
+and the install button in view. Before a check the page offers the two checks and what each
+covers; while one runs it shows progress, the sources and the results so far.
+
+**Devices** holds the filter (the match count sits at its end), the button for the display
+switches, the summary and the grouped rows; a group's header counts its updates and faults. The
+summary is sentences: the count, then only the non-zero findings, each a button that filters the
+list. Its footer appears only once something is picked. A name keeps a short trailing
 parenthesised suffix such as "(COM3)" whole while the rest of it truncates.
 
 The detail pane scrolls on its own. Key/value tables keep a 200px label column; a copy
@@ -102,6 +110,9 @@ narrower, it folds into two rows of 16 bits, 31–16 over 15–0 as datasheets d
 
 ## Component inventory
 
+- **Die:** `Die`, `dieRenderer`, `dieShader`, `HomePlate`.
+- **Updates:** the `Updates` view (rows, `MasterCheck`, footer), `RunSources` (what each source
+  answered; shared with `SearchStrip`, which shows a check of single devices).
 - **Frame:** `Header` (with `AppMark`, an inline SVG chip), `Banner`.
 - **List:** `FilterBox` (Ctrl+F and `/` focus it, Esc clears it, Down enters the list;
   filled and without the `/` hint while unavailable), `Switch`, `InventorySummary`,
@@ -124,7 +135,8 @@ narrower, it folds into two rows of 16 bits, 31–16 over 15–0 as datasheets d
   `RankDecoder` (the register strip, every cell with bit range, value, field name and
   meaning; one plain sentence; the matched ID).
 - **Logic in `src/lib`, all pure and unit-tested:** `hardwareId`, `rank`, `registerMap`,
-  `machineText`, `devices` (grouping, filter over names, IDs, driver version, description, origin,
+  `machineText`, `die`, `dieHover`, `updates` (what can be installed, what only Windows Update
+  can, what is faulty), `devices` (grouping, filter over names, IDs, driver version, description, origin,
   signature label, signer, issuer and the status and condition text shown, with Turkish
   İ/ı case folding; summary), `conditions`, `format`, `system`, `status`, `vendors`, `navigation`,
   `remote`.

@@ -12,15 +12,13 @@ export const devices = {
   onlyHidden: "Windows reported only hidden devices.",
   noMatch: (query: string) => `No device matches “${query}”.`,
   clearFilter: "Clear filter",
+  viewOptions: "What the list shows",
   showDisconnected: "Show disconnected devices",
   showHidden: "Show hidden devices",
   showLeftOut: "Show devices left out of the search",
-  selected: (n: number) => `${formatCount(n)} selected`,
   clearSelection: "Clear",
-  selectable: (n: number) => `Installable updates for ${count(n, "device")}`,
   selectAll: (n: number) => `Select all (${formatCount(n)})`,
   selectAllTitle: "Selects the best candidate of every device with an installable update",
-  installSelected: "Install selected",
   installSelectedTitle: "Plans the install and shows it for your confirmation",
 
   // The filter field.
@@ -32,6 +30,8 @@ export const devices = {
 
   // Groups and rows.
   groupCount: " devices",
+  /** In a group's header: devices whose driver is missing or fails. */
+  groupFaults: (n: number) => `${formatCount(n)} not working`,
   otherDevices: "Other devices",
   noDriverInstalled: "No driver installed",
   builtInClassDriver: "Built-in class driver",

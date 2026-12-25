@@ -1,4 +1,4 @@
-import { CircleExclamationPoint, Download, HardDrive, SearchX } from "lucide-react";
+import { CircleExclamationPoint, Download, HardDrive, ListFilter, SearchX } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -25,6 +25,7 @@ import { StatusDescriptions } from "../components/StatusBadge";
 import { Switch } from "../components/Switch";
 import { tr } from "../i18n";
 import { cx } from "../lib/cx";
+import { setDieHover } from "../lib/dieHover";
 import { filterGroups, groupDevices, inventorySummary, matchesFilter, searchHasRun } from "../lib/devices";
 import { isNavigationKey, moveFocus, navigationItems, type NavigationItem } from "../lib/navigation";
 import type { Remote } from "../lib/remote";
@@ -32,6 +33,8 @@ import { pickableCount } from "../lib/selection";
 
 export interface DevicesHandle {
   focusFilter(): void;
+  /** Lists only the devices that match. */
+  filter(query: string): void;
   /** Moves focus to the list's tab stop, else to the filter. */
   focusList(): void;
   /**
@@ -44,6 +47,8 @@ export interface DevicesHandle {
 
 interface DevicesProps {
   ref?: Ref<DevicesHandle>;
+  /** Another page is open; this one keeps its place. */
+  hidden: boolean;
   /** The scan, with only the devices the list shows (`listedViews`). */
   scan: Remote<InventorySnapshot>;
   scanning: boolean;
@@ -61,7 +66,7 @@ interface DevicesProps {
   selectedId: DeviceId | null;
   onSelect(id: DeviceId | null): void;
   onRescan(): void;
-  /** Devices picked for "Install selected" (`lib/selection`). */
+  /** Devices picked for installation (`lib/selection`). */
   picked: ReadonlySet<DeviceId>;
   onPick(id: DeviceId, checked: boolean): void;
   onClearPicked(): void;
@@ -70,7 +75,7 @@ interface DevicesProps {
   onInstallSelected(): void;
   /** The PC is managed or read-only: the list offers no installs at all. */
   installHidden: boolean;
-  /** Why "Install selected" cannot run now (a search or a job runs); `null` when it can. */
+  /** Why installing cannot start now (a search or a job runs); `null` when it can. */
   installBlocked: string | null;
 }
 
@@ -91,11 +96,12 @@ function without<T>(set: ReadonlySet<T>, value: T): ReadonlySet<T> {
 }
 
 /**
- * The list pane: filter, the disconnected- and hidden-devices switches, the summary, and
+ * The Devices page: every device of the PC, with the filter, the disconnected- and hidden-devices switches, the summary, and
  * the grouped rows.
  */
 export function Devices({
   ref,
+  hidden,
   scan,
   scanning,
   searching,
@@ -131,7 +137,12 @@ export function Devices({
   const [revealRequest, setRevealRequest] = useState<{ id: DeviceId; views: readonly DeviceView[] } | null>(null);
   const [reveal, setReveal] = useState<{ id: DeviceId } | null>(null);
 
+  // The switches sit behind a button, which is marked while any of them is on.
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const optionsOn = includeNotPresent || showHidden || showLeftOut;
+
   const headingId = useId();
+  const optionsId = useId();
   const filter = useRef<FilterBoxHandle>(null);
   const listScroll = useRef<HTMLDivElement>(null);
   const scanAgainButton = useRef<HTMLButtonElement>(null);
@@ -248,6 +259,7 @@ export function Devices({
       focusFilter() {
         filter.current?.focus();
       },
+      filter: setQuery,
       focusList,
       revealRow(id) {
         setRevealRequest({ id, views });
@@ -288,6 +300,12 @@ export function Devices({
     }, 200);
     return () => window.clearTimeout(timer);
   }, [reveal, rowElements]);
+
+  // A row chosen while another page was open comes into view with this one.
+  useEffect(() => {
+    if (!hidden && selectedId !== null) rowElements.get(selectedId)?.scrollIntoView({ block: "nearest" });
+    // Only when the page opens; while it is open the list scrolls on its own terms.
+  }, [hidden]);
 
   // A new query starts the list at its first match, unless the selected row is still shown:
   // then the list keeps it in view.
@@ -473,21 +491,33 @@ export function Devices({
   }
 
   return (
-    <section className="pane list-pane" aria-labelledby={headingId}>
-      {/* The page's outline: h1 is the detail's title, the groups are h3 under this. */}
-      <h2 id={headingId} className="sr-only">
-        {tr.devices.heading}
-      </h2>
+    <section className="pane page-pane list-pane" hidden={hidden} aria-labelledby={headingId}>
       <div className="list-toolbar">
-        <FilterBox
-          ref={filter}
-          value={query}
-          onChange={setQuery}
-          onArrowDown={enterList}
-          count={scan.state === "ready" && filtering ? { shown: matchCount, total: views.length } : null}
-          disabled={scan.state !== "ready" || views.length === 0}
-        />
-        <div className="list-switches">
+        <h1 id={headingId} className="page-title">
+          {tr.devices.heading}
+        </h1>
+        <div className="list-find">
+          <FilterBox
+            ref={filter}
+            value={query}
+            onChange={setQuery}
+            onArrowDown={enterList}
+            count={scan.state === "ready" && filtering ? { shown: matchCount, total: views.length } : null}
+            disabled={scan.state !== "ready" || views.length === 0}
+          />
+          <button
+            type="button"
+            className={cx("button list-options", optionsOn && "is-on")}
+            aria-expanded={optionsOpen}
+            aria-controls={optionsId}
+            aria-label={tr.devices.viewOptions}
+            title={tr.devices.viewOptions}
+            onClick={() => setOptionsOpen((open) => !open)}
+          >
+            <ListFilter />
+          </button>
+        </div>
+        <div id={optionsId} className="list-switches" hidden={!optionsOpen}>
           <Switch
             checked={includeNotPresent}
             onChange={onIncludeNotPresentChange}
@@ -508,16 +538,18 @@ export function Devices({
         aria-busy={scanning}
         onKeyDown={onKeyDown}
         onFocus={onFocus}
+        onPointerOver={(e) => setDieHover((e.target as HTMLElement).closest<HTMLElement>("[data-device-id]")?.dataset.deviceId ?? null)}
+        onPointerLeave={() => setDieHover(null)}
       >
         {body}
       </div>
-      {selectedCount === 0 && unpickedCount === 0 ? null : (
-        <div className="list-footer">
-          <p className="list-footer-text" role="status">
-            <span className="list-footer-count num">
-              {selectedCount === 0 ? tr.devices.selectable(unpickedCount) : tr.devices.selected(selectedCount)}
-            </span>
-          </p>
+      {selectedCount === 0 ? null : (
+        <footer className="page-footer">
+          <div className="page-footer-text">
+            <p className="page-footer-count num" role="status">
+              {tr.updates.selected(selectedCount)}
+            </p>
+          </div>
           {unpickedCount === 0 ? null : (
             <button
               type="button"
@@ -529,27 +561,23 @@ export function Devices({
               {tr.devices.selectAll(unpickedCount)}
             </button>
           )}
-          {selectedCount === 0 ? null : (
-            <>
-              <button type="button" className="button" onClick={onClearPicked}>
-                {tr.devices.clearSelection}
-              </button>
-              <button
-                type="button"
-                className="button"
-                data-action="install-selected"
-                aria-disabled={installBlocked !== null || undefined}
-                title={installBlocked ?? tr.devices.installSelectedTitle}
-                onClick={() => {
-                  if (installBlocked === null) onInstallSelected();
-                }}
-              >
-                <Download />
-                {tr.devices.installSelected}
-              </button>
-            </>
-          )}
-        </div>
+          <button type="button" className="button" onClick={onClearPicked}>
+            {tr.devices.clearSelection}
+          </button>
+          <button
+            type="button"
+            className="button button-primary"
+            data-action="install-selected"
+            aria-disabled={installBlocked !== null || undefined}
+            title={installBlocked ?? tr.devices.installSelectedTitle}
+            onClick={() => {
+              if (installBlocked === null) onInstallSelected();
+            }}
+          >
+            <Download />
+            {tr.updates.install(selectedCount)}
+          </button>
+        </footer>
       )}
       <StatusDescriptions />
     </section>

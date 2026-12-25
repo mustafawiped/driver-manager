@@ -1,4 +1,4 @@
-/* App frame: header, banners and the two panes. */
+/* App frame: header, banners, the page and the side panel beside it. */
 
 .app {
   display: grid;
@@ -6,25 +6,22 @@
   height: 100%;
 }
 
-/* The header shares the workspace's columns, so the identity button lines up with the
-   detail pane's content and the actions with its right edge. */
 .header {
-  display: grid;
-  grid-template-columns: var(--list-width) minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: var(--gutter);
-  padding: 0 var(--gutter);
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-6);
   min-width: 0;
+  padding: 0 var(--gutter) 0 calc(var(--gutter) + 8px);
 }
 
 .brand {
   display: flex;
   align-items: center;
   gap: 10px;
-  /* Pane border plus toolbar padding: the mark sits on the filter box's left edge. */
-  padding-left: 13px;
+  font-family: var(--font-title);
   font-size: var(--text-14);
-  font-weight: var(--weight-bold);
+  font-stretch: var(--title-stretch);
+  font-weight: 650;
   white-space: nowrap;
 }
 
@@ -36,63 +33,104 @@
   fill: var(--paper);
 }
 
-.identity {
-  justify-self: start;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
+/* Where you are: plain words, the open one underlined. */
+.header-nav {
+  display: flex;
+  flex: 1;
   min-width: 0;
-  /* The column less the left margin below: with longer action labels the column narrows,
-     and a plain 100% would push the button into the actions. */
-  max-width: calc(100% - (var(--detail-pad-x) - 10px));
-  height: 32px;
-  /* The icon starts where the detail content starts: the pane's border and padding, less
-     this button's own border and padding. */
-  margin-left: calc(var(--detail-pad-x) - 10px);
-  padding: 0 10px;
-  /* A resting outline says it is a button: it is the way back to the overview. 80% of
-     --ink-3 over the paper keeps the outline above 3:1 against the paper and the sheet in
-     both schemes (light 3.3 / 3.6, dark 4.8 / 4.5). */
-  border: 1px solid color-mix(in srgb, var(--ink-3) 80%, var(--paper));
-  border-radius: var(--radius-control);
+}
+
+.nav-item {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  border: 0;
   background: transparent;
-  color: var(--ink);
+  color: var(--ink-2);
   font-size: var(--text-14);
   font-weight: var(--weight-medium);
-}
-
-.identity:hover {
-  background: var(--hover);
-}
-
-/* The overview is showing: filled like the sheet it opens, and marked by an ink bar along
-   the bottom edge, a cue that does not rest on the faint fill alone. */
-.identity[aria-current="true"] {
-  background: var(--sheet);
-  box-shadow: inset 0 -2px 0 var(--ink);
-}
-
-.identity svg {
-  color: var(--ink-2);
-}
-
-.identity-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
+  transition: color var(--fade) var(--ease);
+}
+
+.nav-item:hover {
+  color: var(--ink);
+}
+
+.nav-item:focus-visible {
+  outline-offset: -6px;
+  border-radius: 12px;
+}
+
+.nav-item[aria-current="page"] {
+  color: var(--ink);
+}
+
+.nav-item[aria-current="page"]::after {
+  position: absolute;
+  right: 12px;
+  bottom: 0;
+  left: 12px;
+  height: 2px;
+  background: var(--ink);
+  content: "";
+}
+
+.nav-count {
+  color: var(--ink-3);
+  font-weight: var(--weight-regular);
+}
+
+.nav-item[aria-current="page"] .nav-count {
+  color: var(--ink-2);
 }
 
 .header-actions {
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--space-2);
+}
+
+.header .button {
+  background: transparent;
+}
+
+.header .button:hover:not([aria-disabled="true"]) {
+  background: var(--hover);
+}
+
+.header-scan {
+  width: 32px;
+  padding: 0;
+}
+
+/* The smallest windows: the mark stands for the name, the tabs keep their words. */
+@media (max-width: 1080px) {
+  .header {
+    gap: var(--space-3);
+  }
+
+  .brand-name {
+    display: none;
+  }
+
+  .nav-item {
+    padding: 0 10px;
+  }
 }
 
 .banners {
   display: grid;
   gap: var(--space-2);
-  padding: 0 var(--gutter) var(--gutter);
+  padding: var(--gutter) var(--gutter) 0;
+}
+
+.banners:empty {
+  padding: 0;
 }
 
 .banner {
@@ -112,12 +150,22 @@
   color: var(--ink-2);
 }
 
+/* The page, and beside it the die. Opening a device turns the two around: the list steps
+   back to a column and the side panel takes the room. */
 .workspace {
   display: grid;
-  grid-template-columns: var(--list-width) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) var(--side-width);
   gap: var(--gutter);
   min-height: 0;
-  padding: 0 var(--gutter) var(--gutter);
+  padding: var(--gutter);
+}
+
+.workspace.is-open {
+  grid-template-columns: var(--list-width) minmax(0, 1fr);
+}
+
+.header {
+  box-shadow: inset 0 -1px 0 var(--rule-strong);
 }
 
 .pane {
@@ -131,6 +179,151 @@
   background: var(--sheet);
 }
 
-.banners:empty {
-  padding: 0;
+.page-pane {
+  --detail-pad-x: var(--page-pad-x);
+
+  container: page / inline-size;
+}
+
+/* Assistant, History, Settings and a job start where the two lists do. */
+.page-pane .detail-content,
+.page-pane .assistant-head {
+  padding-top: 24px;
+}
+
+.page-pane .detail-title {
+  font-size: var(--text-28);
+  line-height: var(--leading-title);
+}
+
+/* A page's head: what is so, then the facts behind it. */
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-6);
+  padding: 24px var(--page-pad-x) 0;
+}
+
+.page-head-text {
+  min-width: 0;
+}
+
+.page-title {
+  font-family: var(--font-title);
+  font-size: var(--text-28);
+  font-stretch: var(--title-stretch);
+  font-weight: 620;
+  letter-spacing: -0.01em;
+  line-height: var(--leading-title);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.page-title:focus-visible {
+  outline-offset: 4px;
+}
+
+.page-percent {
+  margin-left: 0.5em;
+  color: var(--ink-3);
+  font-weight: 500;
+}
+
+.page-lead {
+  max-width: 72ch;
+  margin-top: var(--space-2);
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+/* What is ticked, and what happens with it. */
+/* Above the list: its sticky headers must not cover the rule. */
+.page-footer {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 14px var(--page-pad-x);
+  border-top: 1px solid var(--rule-strong);
+}
+
+.page-footer-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.page-footer-count {
+  font-weight: var(--weight-medium);
+}
+
+.page-footer-note {
+  color: var(--ink-2);
+  font-size: var(--text-13);
+  text-wrap: pretty;
+}
+
+@container page (max-width: 480px) {
+  .page-head {
+    padding: 16px 16px 0;
+    gap: var(--space-3);
+  }
+
+  .page-title {
+    font-size: var(--text-20);
+  }
+
+  .page-lead {
+    font-size: var(--text-13);
+  }
+
+  .page-footer {
+    flex-wrap: wrap;
+    padding: 12px 16px;
+  }
+}
+
+/* The side panel: the die and the PC's plate, or a device with the die as a band on top. */
+.side {
+  border-color: transparent;
+}
+
+.side-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.side-plate {
+  flex: none;
+  background: #050506;
+}
+
+.is-open .side {
+  border-color: var(--rule);
+}
+
+.is-open .side-stage {
+  flex: none;
+  height: clamp(72px, 17vh, 168px);
+}
+
+.side-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  width: 32px;
+  height: 32px;
+  background: rgb(8 8 10 / 0.72);
+  color: var(--ink);
+}
+
+.side-close:hover {
+  background: var(--sheet-2);
+}
+
+.side .detail-content {
+  padding-top: 24px;
 }

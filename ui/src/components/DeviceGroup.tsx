@@ -4,6 +4,7 @@ import type { DeviceId } from "../bindings/DeviceId";
 import { tr } from "../i18n";
 import { cx } from "../lib/cx";
 import type { DeviceGroup as Group } from "../lib/devices";
+import { dieTone } from "../lib/die";
 import { CategoryIcon } from "./CategoryIcon";
 import { DeviceRow } from "./DeviceRow";
 
@@ -57,6 +58,10 @@ export const DeviceGroup = memo(function DeviceGroup({
     [headerElements, group.key],
   );
 
+  // What asks for attention inside, said on the header so a closed group hides nothing.
+  const updates = group.views.filter((v) => v.bestCandidate !== null).length;
+  const faults = group.views.filter((v) => dieTone(v) === "fault").length;
+
   return (
     <li className="group">
       <h3 className="group-heading">
@@ -72,6 +77,10 @@ export const DeviceGroup = memo(function DeviceGroup({
         >
           <CategoryIcon category={group.category} setupClass={group.setupClass} className="group-icon" />
           <span className="group-name">{group.heading}</span>
+          <span className="group-findings num">
+            {updates === 0 ? null : <span className="tone-update">{tr.die.updates(updates)}</span>}
+            {faults === 0 ? null : <span className="tone-missing">{tr.devices.groupFaults(faults)}</span>}
+          </span>
           <span className="group-count num">
             <span className="sr-only">, </span>
             {group.views.length}

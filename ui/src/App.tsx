@@ -1,4 +1,4 @@
-import { Building, CircleExclamationPoint, Info, LucideProvider } from "lucide-react";
+import { Building, CircleExclamationPoint, Info, LucideProvider, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { AllowedHost } from "./bindings/AllowedHost";
 import type { AppError } from "./bindings/AppError";
@@ -7,6 +7,7 @@ import type { Confirmation } from "./bindings/Confirmation";
 import type { DeviceDetail as Detail } from "./bindings/DeviceDetail";
 import type { DeviceId } from "./bindings/DeviceId";
 import type { DeviceUpdate } from "./bindings/DeviceUpdate";
+import type { DeviceView } from "./bindings/DeviceView";
 import type { DriverCandidate } from "./bindings/DriverCandidate";
 import type { HistoryEntry } from "./bindings/HistoryEntry";
 import type { InstallPlan } from "./bindings/InstallPlan";
@@ -24,12 +25,14 @@ import type { SystemInfo } from "./bindings/SystemInfo";
 import type { VendorLink } from "./bindings/VendorLink";
 import { Banner } from "./components/Banner";
 import { ConfirmPlan } from "./components/ConfirmPlan";
-import { Header } from "./components/Header";
+import { Header, type Tab } from "./components/Header";
 import type { HistoryEntryActions } from "./components/HistoryEntryCard";
+import { HomePlate } from "./components/HomePlate";
 import { JobStrip } from "./components/JobStrip";
 import { PrivacyNotice } from "./components/PrivacyNotice";
 import type { CandidateActions } from "./components/SearchResults";
 import { SearchStrip } from "./components/SearchStrip";
+import { Die } from "./components/Die";
 import { currentLanguage, tr } from "./i18n";
 import { api } from "./ipc/api";
 import {
@@ -44,7 +47,7 @@ import { jobEnding, jobReducer, jobTitle, outcomeMeta } from "./lib/job";
 import { planDevices, type PlanSpec } from "./lib/plan";
 import { toAppError, type Remote } from "./lib/remote";
 import { mergeUpdates, updateOf, type SearchScope } from "./lib/search";
-import { INITIAL_SEARCH, runSummary, searchReducer, sourceAnnouncement } from "./lib/searchRun";
+import { INITIAL_SEARCH, runPercent, runSummary, searchReducer, sourceAnnouncement } from "./lib/searchRun";
 import {
   NOTHING_PICKED,
   dropCandidates,
@@ -56,12 +59,14 @@ import {
   type Picked,
 } from "./lib/selection";
 import { isSourceEnabled, sourceName } from "./lib/sources";
+import { updateSections } from "./lib/updates";
 import { AssistantView, type SuggestionActions } from "./views/Assistant";
 import { DeviceDetail } from "./views/DeviceDetail";
 import { Devices, type DevicesHandle } from "./views/Devices";
 import { History, type HistoryTab } from "./views/History";
 import { Progress } from "./views/Progress";
 import { SettingsView } from "./views/Settings";
+import { Updates, type UpdatesHandle } from "./views/Updates";
 import { UpdateStrip } from "./components/UpdateStrip";
 import { NO_UPDATE, autoInstallReady, updateShownInStrip, withUpdateEvent, type AppUpdate } from "./lib/appUpdate";
 import { SystemOverview } from "./views/SystemOverview";
@@ -88,12 +93,15 @@ interface NoticeState {
   error: AppError | null;
 }
 
-/**
- * What the detail pane shows besides the device detail and the overview, which `main`
- * chooses between by the selection.
- */
-type Page = "main" | "settings" | "history" | "job" | "assistant";
+/** What the main area shows: a tab of the header, or the job that runs or just ended. */
+type Page = Tab | "job";
 
+/** The pages that list devices: only there does the side panel open what you select. */
+function listsDevices(page: Page): page is "updates" | "devices" {
+  return page === "updates" || page === "devices";
+}
+
+const NO_DEVICES: readonly DeviceView[] = [];
 const NOTICE_CLOSED: NoticeState = { open: false, pending: null, saving: false, error: null };
 
 const JOB_RUNS = tr.common.jobRuns;
@@ -142,7 +150,9 @@ export function App() {
   // Devices a search left out (D37) are off the list unless asked for.
   const [showLeftOut, setShowLeftOut] = useState(false);
   const [selection, setSelection] = useState<Selection | null>(null);
-  const [page, setPage] = useState<Page>("main");
+  const [page, setPage] = useState<Page>("updates");
+  /** The side panel shows the PC's overview, over whatever device is selected. */
+  const [overviewOpen, setOverviewOpen] = useState(false);
   const [detail, setDetail] = useState<DetailResult | null>(null);
   const [detailAttempt, setDetailAttempt] = useState(0);
   const [detailVersion, setDetailVersion] = useState(0);
@@ -162,7 +172,7 @@ export function App() {
   const [search, dispatch] = useReducer(searchReducer, INITIAL_SEARCH);
   const [announcement, setAnnouncement] = useState("");
 
-  // Phase 4: what "Install selected" takes, the open confirmation, the job and the history.
+  // Phase 4: what the install button takes, the open confirmation, the job and the history.
   const [picked, setPicked] = useState<Picked>(NOTHING_PICKED);
   const [confirm, setConfirm] = useState<{ key: number; spec: PlanSpec } | null>(null);
   const [job, dispatchJob] = useReducer(jobReducer, null);
@@ -189,8 +199,29 @@ export function App() {
   const chatToken = useRef(0);
   const devices = useRef<DevicesHandle>(null);
   const detailPane = useRef<HTMLElement>(null);
+  const updatesPage = useRef<UpdatesHandle>(null);
+  /** What to do once the page that was asked for is on screen: a hidden one takes no focus. */
+  const afterPage = useRef<(() => void) | null>(null);
   // The selected device left with a rescan while focus was in its detail panel.
   const focusListAfterScan = useRef(false);
+
+  useEffect(() => {
+    const act = afterPage.current;
+    afterPage.current = null;
+    act?.();
+  }, [page]);
+  /** Opens a page, then acts on it. */
+  const openPage = useCallback(
+    (next: Page, act?: () => void) => {
+      if (next === page) {
+        act?.();
+        return;
+      }
+      afterPage.current = act ?? null;
+      setPage(next);
+    },
+    [page],
+  );
 
   // The PC identity is fast: show it before the scan finishes.
   useEffect(() => {
@@ -319,8 +350,9 @@ export function App() {
   // A device that leaves the list (hidden again, or gone) leaves the selection with it.
   const listedDevices = listedScan.state === "ready" ? listedScan.value.devices : null;
   useEffect(() => {
-    if (listedDevices !== null) setPicked((p) => keepListed(p, listedDevices));
-  }, [listedDevices]);
+    // With nothing picked there is nothing to do, however fast a search streams.
+    if (listedDevices !== null && picked.size > 0) setPicked((p) => keepListed(p, listedDevices));
+  }, [listedDevices, picked]);
 
   const sourceList = sources.state === "ready" ? sources.value : null;
   const names = useCallback((id: SourceId) => sourceName(id, sourceList ?? []), [sourceList]);
@@ -368,6 +400,12 @@ export function App() {
     (scope: SearchScope) => {
       const id = ++searchToken.current;
       dispatch({ type: "start", id, scope, at: Date.now() });
+      // A check of the whole PC fills the Updates page as it goes: show it.
+      if (scope.kind === "all") {
+        setPage("updates");
+        setSelection(null);
+        setOverviewOpen(false);
+      }
       // The search replaces the candidates, so earlier picks would point at old ones.
       setPicked(NOTHING_PICKED);
       announce(scope.kind === "all" ? tr.app.searchStarted : tr.app.deeperStarted);
@@ -551,7 +589,7 @@ export function App() {
 
   const selectFromList = useCallback((id: DeviceId | null) => {
     setSelection(id === null ? null : { id, focusDetail: false });
-    if (id !== null) setPage("main");
+    setOverviewOpen(false);
     setLinkError(null);
   }, []);
   const selectFromDetail = useCallback(
@@ -559,16 +597,33 @@ export function App() {
       // A hidden device (the parent of a listed one, say) turns the hidden devices on.
       if (!showHidden && byId.get(id)?.device.state.hidden === true) setShowHidden(true);
       setSelection({ id, focusDetail: true });
-      setPage("main");
+      setOverviewOpen(false);
+      setPage((p) => (p === "updates" ? p : "devices"));
       setLinkError(null);
       devices.current?.revealRow(id);
     },
     [showHidden, byId],
   );
-  const showOverview = useCallback(() => {
-    setSelection(null);
-    setPage("main");
+  // A block on the die: the row comes into view, and focus stays where the pointer left it.
+  const selectFromDie = useCallback(
+    (id: DeviceId) => {
+      selectFromList(id);
+      setPage((p) => (p === "updates" ? p : "devices"));
+      devices.current?.revealRow(id);
+    },
+    [selectFromList],
+  );
+  const showSystem = useCallback(() => {
+    setOverviewOpen(true);
+    setPage((p) => (p === "devices" ? p : "updates"));
   }, []);
+  // The panel's close button, and Esc in it or in the list beside it: focus goes back to the row it came from.
+  const closePanel = useCallback(() => {
+    setSelection(null);
+    setOverviewOpen(false);
+    if (page === "devices") devices.current?.focusList();
+    else updatesPage.current?.focusRow(selectedId);
+  }, [page, selectedId]);
   const showSources = useCallback(() => {
     setSettingsAtAssistant(false);
     setPage("settings");
@@ -577,13 +632,29 @@ export function App() {
     setSettingsAtAssistant(true);
     setPage("settings");
   }, []);
-  const showAssistant = useCallback(() => {
-    setPage("assistant");
-  }, []);
   const showHistory = useCallback((tab: HistoryTab = "changes") => {
     setHistoryView((v) => ({ key: v.key + 1, tab }));
     setPage("history");
   }, []);
+  const openTab = useCallback(
+    (tab: Tab) => {
+      if (tab === "history") showHistory();
+      else if (tab === "settings") showSources();
+      else {
+        // The open tab again: back to its list, with the panel closed.
+        if (tab === page) {
+          setSelection(null);
+          setOverviewOpen(false);
+        }
+        setPage(tab);
+      }
+    },
+    [page, showHistory, showSources],
+  );
+  const filterDevices = useCallback(
+    (query: string) => openPage("devices", () => devices.current?.filter(query)),
+    [openPage],
+  );
   const lookup = useCallback((id: DeviceId) => byId.get(id), [byId]);
   const deviceName = useCallback(
     (id: DeviceId) => {
@@ -626,12 +697,12 @@ export function App() {
       const slash = e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e.target);
       if (ctrlF || slash) {
         e.preventDefault();
-        devices.current?.focusFilter();
+        openPage("devices", () => devices.current?.focusFilter());
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [openPage]);
 
   // Plans and jobs (Phase 4) ---------------------------------------------------------------
 
@@ -728,7 +799,7 @@ export function App() {
 
   const closeJob = useCallback(() => {
     dispatchJob({ type: "dismiss" });
-    setPage("main");
+    setPage("updates");
   }, []);
 
   // Why each action cannot run now ----------------------------------------------------------
@@ -817,6 +888,20 @@ export function App() {
     if (candidates.length > 0) openConfirm({ kind: "install", candidates, check: false });
   }, [picked, merged, openConfirm]);
 
+  // A check of the whole PC ends with every driver it can install ticked: what most people
+  // want, one confirmation away. Once per run, and never over a choice already made.
+  const sections = useMemo(() => updateSections(listedDevices ?? NO_DEVICES), [listedDevices]);
+  const pickedRun = useRef(0);
+  useEffect(() => {
+    if (run === null || run.phase !== "finished" || run.scope.kind !== "all" || pickedRun.current === run.id) return;
+    if (installHidden || listedDevices === null) return;
+    pickedRun.current = run.id;
+    setPicked((p) => (p.size === 0 ? pickAll(p, listedDevices) : p));
+  }, [run, installHidden, listedDevices]);
+  const pickAllListed = useCallback(() => {
+    if (listedDevices !== null) setPicked((p) => pickAll(p, listedDevices));
+  }, [listedDevices]);
+
   // The assistant (D45) ---------------------------------------------------------------------
 
   const assistantEnabled =
@@ -885,7 +970,7 @@ export function App() {
     else announce(stopText(reply.stop) ?? tr.assistant.announceReplied);
   }, [conversation, announce]);
 
-  // A suggestion opens the same confirmation as "Install selected" or a Check: plan_install
+  // A suggestion opens the same confirmation as the install button or a Check: plan_install
   // with its candidates and the dry-run choice, then ConfirmPlan. Nothing runs from the panel.
   const suggestionActions = useMemo<SuggestionActions | null>(
     () =>
@@ -910,8 +995,9 @@ export function App() {
         })();
   const deeperRunning = searching && run?.scope.kind === "device" && run.scope.id === selectedId;
 
-  let pane;
-  let paneLabel: string;
+  // The page in the main area, when it is not one of the two device lists.
+  let pane = null;
+  let paneLabel = "";
   if (page === "settings") {
     paneLabel = tr.app.paneSettings;
     pane = (
@@ -985,9 +1071,14 @@ export function App() {
         }}
       />
     );
-  } else if (shownView === null) {
-    paneLabel = tr.app.paneOverview;
-    pane = (
+  }
+
+  // What the side panel holds; `null` leaves it to the die and the PC's plate.
+  let panel = null;
+  let panelLabel = "";
+  if (listsDevices(page) && overviewOpen) {
+    panelLabel = tr.app.paneOverview;
+    panel = (
       <SystemOverview
         system={system}
         systemFailed={systemFailed}
@@ -998,9 +1089,9 @@ export function App() {
         runDevice={runDevice}
       />
     );
-  } else {
-    paneLabel = tr.app.paneDevice;
-    pane = (
+  } else if (listsDevices(page) && shownView !== null) {
+    panelLabel = tr.app.paneDevice;
+    panel = (
       <DeviceDetail
         key={shownView.device.id}
         view={shownView}
@@ -1033,20 +1124,21 @@ export function App() {
     );
   }
 
+  const checkPercent = searching && run?.scope.kind === "all" ? runPercent(run) : null;
+  // The bond pads around the die light up with whatever runs.
+  let progress = 1;
+  if (jobRunning && job !== null) progress = job.items.filter((i) => i.outcome !== null).length / Math.max(1, job.items.length);
+  else if (searching && run !== null) progress = runPercent(run) / 100;
+
   return (
     <LucideProvider size={16} strokeWidth={1.75}>
       <div className="app">
         <Header
-          system={system}
-          overviewShown={page === "main" && shownView === null}
-          onShowOverview={showOverview}
-          sourcesShown={page === "settings"}
-          onShowSources={showSources}
-          historyShown={page === "history"}
-          onShowHistory={() => showHistory("changes")}
-          assistantShown={page === "assistant"}
+          tab={page === "job" ? null : page}
+          onTab={openTab}
+          updateCount={sections.installable.length + sections.windowsUpdate.length}
+          percent={checkPercent}
           assistantBusy={assistantBusy}
-          onShowAssistant={showAssistant}
           scanBlocked={jobRunning ? JOB_RUNS : null}
           scanning={scanning}
           onScan={rescan}
@@ -1079,12 +1171,13 @@ export function App() {
               onDismiss={() => setUpdateDismissed(true)}
             />
           )}
-          {run === null || search.dismissed ? null : (
+          {/* A check of the whole PC reports on the Updates page itself. */}
+          {run === null || run.scope.kind === "all" || search.dismissed ? null : (
             <SearchStrip
               run={run}
               names={names}
               deviceName={runDevice}
-              onShowReport={showOverview}
+              onShowReport={showSystem}
               onDismiss={() => dispatch({ type: "dismiss" })}
               onStop={stopSearch}
               onRestart={() => requestSearch(run.scope)}
@@ -1092,9 +1185,42 @@ export function App() {
             />
           )}
         </div>
-        <main className="workspace">
+        <main
+          className={panel === null ? "workspace" : "workspace is-open"}
+          onKeyDown={(e) => {
+            if (e.key !== "Escape" || e.defaultPrevented || panel === null) return;
+            e.preventDefault();
+            closePanel();
+          }}
+        >
+          <Updates
+            ref={updatesPage}
+            hidden={page !== "updates"}
+            scan={listedScan}
+            scanning={scanning}
+            onRescan={rescan}
+            sections={sections}
+            run={run}
+            names={names}
+            onSearch={(depth) => requestSearch({ kind: "all", depth })}
+            searchBlocked={searchBlocked}
+            onStop={stopSearch}
+            onShowReport={showSystem}
+            readOnly={system?.readOnly ?? false}
+            onShowDevices={() => setPage("devices")}
+            selectedId={overviewOpen ? null : selectedId}
+            onSelect={selectFromList}
+            picked={picked}
+            onPick={pickFromList}
+            onPickAll={pickAllListed}
+            onClearPicked={() => setPicked(NOTHING_PICKED)}
+            onInstall={installSelected}
+            installHidden={installHidden}
+            installBlocked={installBlocked}
+          />
           <Devices
             ref={devices}
+            hidden={page !== "devices"}
             scan={listedScan}
             scanning={scanning}
             searching={searching}
@@ -1105,22 +1231,48 @@ export function App() {
             showLeftOut={showLeftOut}
             onShowLeftOutChange={setShowLeftOut}
             hiddenCount={hiddenCount}
-            selectedId={page === "main" ? selectedId : null}
+            selectedId={overviewOpen ? null : selectedId}
             onSelect={selectFromList}
             onRescan={rescan}
             picked={pickedIds}
             onPick={pickFromList}
             onClearPicked={() => setPicked(NOTHING_PICKED)}
-            onPickAll={() => {
-              if (listedDevices !== null) setPicked((p) => pickAll(p, listedDevices));
-            }}
+            onPickAll={pickAllListed}
             onInstallSelected={installSelected}
             installHidden={installHidden}
             installBlocked={installBlocked}
           />
-          <section ref={detailPane} className="pane" aria-label={paneLabel}>
-            {pane}
-          </section>
+          {pane === null ? null : (
+            <section className="pane page-pane" aria-label={paneLabel}>
+              {pane}
+            </section>
+          )}
+          <aside
+            ref={detailPane}
+            className="pane side"
+            aria-label={panel === null ? tr.common.thisPc : panelLabel}
+          >
+            <div className="side-stage on-stage">
+              <Die
+                devices={listedDevices ?? NO_DEVICES}
+                focus={panel === null || overviewOpen ? null : selectedId}
+                progress={progress}
+                onSelect={selectFromDie}
+              />
+              {panel === null ? null : (
+                <button type="button" className="icon-button side-close" title={tr.common.close} aria-label={tr.common.close} onClick={closePanel}>
+                  <X size={18} />
+                </button>
+              )}
+            </div>
+            {panel === null ? (
+              <div className="side-plate on-stage">
+                <HomePlate system={system} devices={listedDevices} searching={searching} onShowSystem={showSystem} onFilter={filterDevices} />
+              </div>
+            ) : (
+              panel
+            )}
+          </aside>
         </main>
         <PrivacyNotice
           open={notice.open}

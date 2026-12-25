@@ -638,7 +638,7 @@ function clickWhenReady(selector: string): void {
 }
 
 if (state === "first-run" || SEARCH_STATES.includes(state)) clickWhenReady('[data-action="search"]');
-if (state === "sources") clickWhenReady(".header-sources");
+if (state === "sources") clickWhenReady('[data-action="settings"]');
 if (state === "history" || state === "log") clickWhenReady('[data-action="history"]');
 if (state === "log") clickWhenReady('[data-tab="log"]');
 

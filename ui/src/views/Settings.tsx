@@ -1,4 +1,4 @@
-import { CircleExclamationPoint, SlidersHorizontal } from "lucide-react";
+import { CircleExclamationPoint } from "lucide-react";
 import { useId } from "react";
 import type { AllowedHost } from "../bindings/AllowedHost";
 import type { AppError } from "../bindings/AppError";
@@ -96,9 +96,6 @@ export function SettingsView({
     <div className="detail-scroll scroll">
       <article className="detail-content" aria-labelledby={titleId}>
         <header className="detail-head">
-          <span className="detail-icon">
-            <SlidersHorizontal size={20} />
-          </span>
           <div>
             <h1 id={titleId} className="detail-title">
               {tr.settings.title}

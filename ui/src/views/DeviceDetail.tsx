@@ -12,7 +12,6 @@ import type { InstalledDriver } from "../bindings/InstalledDriver";
 import type { SignatureInfo } from "../bindings/SignatureInfo";
 import type { SourceId } from "../bindings/SourceId";
 import type { VendorLink } from "../bindings/VendorLink";
-import { CategoryIcon } from "../components/CategoryIcon";
 import { ConditionMarker } from "../components/ConditionMarker";
 import { CopyButton } from "../components/CopyButton";
 import { HardwareIdDecoder } from "../components/HardwareIdDecoder";
@@ -120,9 +119,6 @@ export function DeviceDetail({
     <div className="detail-scroll scroll">
       <article className="detail-content" aria-labelledby={titleId} aria-busy={detail.state === "loading"}>
         <header className="detail-head">
-          <span className="detail-icon">
-            <CategoryIcon category={device.category} setupClass={device.className} size={20} />
-          </span>
           <div>
             <h1 id={titleId} ref={title} tabIndex={-1} className="detail-title">
               {displayName(device)}

@@ -237,12 +237,12 @@
 }
 
 .job-progress::-webkit-progress-value {
-  background: var(--ink);
+  background: var(--gold-line);
   transition: width var(--fade) var(--ease);
 }
 
 .job-progress::-moz-progress-bar {
-  background: var(--ink);
+  background: var(--gold-line);
 }
 
 .job-log {
@@ -309,7 +309,16 @@
 /* The open tab: ink text and a 2px ink bar on the rule, the same cue as the header's. */
 .tab[aria-selected="true"] {
   color: var(--ink);
-  box-shadow: inset 0 -2px 0 var(--ink);
+}
+
+.tab[aria-selected="true"]::after {
+  position: absolute;
+  right: 12px;
+  bottom: 0;
+  left: 12px;
+  height: 2px;
+  background: var(--ink);
+  content: "";
 }
 
 .tab:focus-visible {
@@ -551,15 +560,3 @@
   font-weight: var(--weight-medium);
 }
 
-/* Device list: the selection's footer -------------------------------------------------- */
-
-.list-footer {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.list-footer-text {
-  flex: 1;
-  min-width: 0;
-}

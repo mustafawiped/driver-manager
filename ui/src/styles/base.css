@@ -63,6 +63,11 @@ button {
   cursor: default;
 }
 
+/* A page keeps its place while another one is open. */
+[hidden] {
+  display: none !important;
+}
+
 svg {
   flex: none;
 }
@@ -92,6 +97,11 @@ svg {
   clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
+}
+
+::selection {
+  background: var(--gold);
+  color: var(--gold-ink);
 }
 
 /* Quiet scrollbars that match the sheets. Positioned, so visually hidden status text inside

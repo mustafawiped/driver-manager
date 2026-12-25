@@ -208,7 +208,7 @@ export const results = {
   why: "Neden bu sürücü",
 
   select: "Kurulum için seç",
-  selectedNote: "Cihaz listesinin altındaki “Seçilenleri kur” ile kurun.",
+  selectedNote: "Soldaki listenin altındaki düğmeyle kurun.",
   selectNote: "Her cihaz için bir sürücü seçilebilir.",
   checkAction: "Denetle",
   checkNote: "Paketi indirip doğrular ve Windows'a paketi nasıl derecelendirdiğini sorar. Hiçbir şey değişmez.",

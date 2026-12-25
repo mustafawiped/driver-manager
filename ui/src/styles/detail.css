@@ -4,6 +4,7 @@
 .detail-scroll {
   flex: 1;
   min-height: 0;
+  overflow-x: hidden;
 }
 
 .detail-content {
@@ -14,9 +15,13 @@
 
 .detail-head {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   column-gap: var(--space-4);
   align-items: start;
+}
+
+.detail-head.has-icon {
+  grid-template-columns: 40px minmax(0, 1fr);
 }
 
 .detail-icon {
@@ -31,11 +36,11 @@
 }
 
 .detail-title {
-  /* Centres the first line of a 26px title on the 40px icon square. */
-  padding-top: 5px;
+  font-family: var(--font-title);
   font-size: var(--text-26);
-  font-weight: var(--weight-bold);
-  line-height: var(--leading-title);
+  font-stretch: var(--title-stretch);
+  font-weight: 600;
+  line-height: 1.2;
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
@@ -45,10 +50,12 @@
 }
 
 .overview-title {
-  padding-top: 2px;
-  font-size: var(--text-32);
-  font-weight: var(--weight-bold);
-  line-height: var(--leading-title);
+  font-family: var(--font-title);
+  font-size: var(--text-40);
+  font-stretch: 125%;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.05;
   overflow-wrap: anywhere;
 }
 
@@ -130,6 +137,39 @@
   margin-top: 6px;
 }
 
+/* The overview: the PC's name against its findings, then the facts in two columns. */
+
+.detail-content.overview {
+  max-width: 1200px;
+}
+
+.overview-head > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.overview-head .overview-summary {
+  max-width: 64ch;
+  text-wrap: pretty;
+}
+
+.detail-scroll {
+  container: detail / inline-size;
+}
+
+@container detail (min-width: 700px) {
+  .overview-facts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 48px;
+  }
+
+  .overview-facts .kv {
+    grid-template-columns: minmax(96px, 148px) minmax(0, 1fr);
+    column-gap: var(--space-4);
+  }
+}
+
 /* Sections */
 
 .section {
@@ -138,8 +178,10 @@
 
 .section-title {
   margin-bottom: 14px;
+  font-family: var(--font-title);
   font-size: var(--text-16);
-  font-weight: var(--weight-bold);
+  font-stretch: var(--title-stretch);
+  font-weight: 600;
   line-height: var(--leading-title);
 }
 

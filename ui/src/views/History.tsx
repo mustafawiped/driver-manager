@@ -1,4 +1,4 @@
-import { CircleExclamationPoint, CircleX, History as HistoryIcon, Info, TriangleExclamationPoint, type LucideIcon } from "lucide-react";
+import { CircleExclamationPoint, CircleX, Info, TriangleExclamationPoint, type LucideIcon } from "lucide-react";
 import { useCallback, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { AppError } from "../bindings/AppError";
 import type { DeviceId } from "../bindings/DeviceId";
@@ -88,9 +88,6 @@ export function History({ initialTab, version, latestJob, names, deviceName, ...
     <div className="detail-scroll scroll">
       <article className="detail-content" aria-labelledby={titleId}>
         <header className="detail-head">
-          <span className="detail-icon">
-            <HistoryIcon size={20} />
-          </span>
           <div>
             <h1 id={titleId} className="detail-title">
               {tr.history.title}

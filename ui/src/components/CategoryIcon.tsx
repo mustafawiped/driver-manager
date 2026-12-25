@@ -19,7 +19,9 @@ import {
   Usb,
   type LucideIcon,
 } from "lucide-react";
+import type { CSSProperties } from "react";
 import type { DeviceCategory } from "../bindings/DeviceCategory";
+import { FILM } from "../lib/die";
 
 const ICONS: Readonly<Record<DeviceCategory, LucideIcon>> = {
   display: Gpu,
@@ -59,5 +61,5 @@ interface CategoryIconProps {
 export function CategoryIcon({ category, setupClass, size, className }: CategoryIconProps) {
   const byClass = category === "input" && setupClass ? INPUT_ICONS[setupClass.toLowerCase()] : undefined;
   const Icon = byClass ?? ICONS[category];
-  return <Icon size={size} className={className} />;
+  return <Icon size={size} className={className} style={{ "--film": `rgb(${FILM[category].join(" ")})` } as CSSProperties} />;
 }

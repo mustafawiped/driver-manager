@@ -215,7 +215,7 @@ export const results = {
   why: "Why this driver",
 
   select: "Select for install",
-  selectedNote: "Install it with “Install selected” under the device list.",
+  selectedNote: "Install it with the button under the list on the left.",
   selectNote: "One driver can be selected per device.",
   checkAction: "Check",
   checkNote: "Downloads and verifies the package and asks Windows how it ranks it. Nothing changes.",

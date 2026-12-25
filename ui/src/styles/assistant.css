@@ -2,41 +2,6 @@
    and its section of Settings. The same vocabulary as the rest: hairline sheets, ink for
    choices, muted ink for what happens around a reply, hue only for errors. */
 
-/* Header views: in narrow windows the Assistant button, and below that History and Settings
-   too, show their icon alone, so the PC identity keeps room. The names stay for screen
-   readers, and each button keeps its tooltip. */
-@media (max-width: 1140px) {
-  .header-assistant {
-    width: 34px;
-    padding: 0;
-  }
-
-  .header-assistant .header-view-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-}
-
-@media (max-width: 1040px) {
-  .header-view {
-    width: 34px;
-    padding: 0;
-  }
-
-  .header-view .header-view-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-}
-
 /* Short windows: the conversation gets the height; the view's description goes. */
 @media (max-height: 760px) {
   .assistant-head {
@@ -63,7 +28,7 @@
 }
 
 .assistant-head {
-  grid-template-columns: 40px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   max-width: calc(var(--detail-max) + 2 * var(--detail-pad-x));
   padding: 32px var(--detail-pad-x) var(--space-4);
 }

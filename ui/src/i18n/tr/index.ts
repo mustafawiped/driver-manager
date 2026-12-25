@@ -6,6 +6,7 @@ import { common } from "./common";
 import { decoders } from "./decoders";
 import { detail } from "./detail";
 import { devices } from "./devices";
+import { die } from "./die";
 import { history } from "./history";
 import { job } from "./job";
 import { overview } from "./overview";
@@ -15,6 +16,7 @@ import { search } from "./search";
 import { settings } from "./settings";
 import { status } from "./status";
 import { update } from "./update";
+import { updates } from "./updates";
 
 export const trMessages = {
   common,
@@ -23,6 +25,7 @@ export const trMessages = {
   overview,
   settings,
   devices,
+  die,
   status,
   detail,
   decoders,
@@ -32,4 +35,5 @@ export const trMessages = {
   history,
   assistant,
   update,
+  updates,
 } as const;

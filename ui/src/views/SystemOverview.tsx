@@ -3,7 +3,6 @@ import type { InventorySnapshot } from "../bindings/InventorySnapshot";
 import type { SourceId } from "../bindings/SourceId";
 import type { SourceReport } from "../bindings/SourceReport";
 import type { SystemInfo } from "../bindings/SystemInfo";
-import { FormFactorIcon } from "../components/FormFactorIcon";
 import { InventorySummary } from "../components/InventorySummary";
 import { KeyValue, KeyValueList, MonoOrNone, NotReported, TextOrNone } from "../components/KeyValue";
 import { Section } from "../components/Section";
@@ -28,7 +27,7 @@ interface SystemOverviewProps {
   runDevice: string | null;
 }
 
-/** "This PC": shown when no device is selected. */
+/** "This PC" in full: its identity, the last search's report and the policy. */
 export function SystemOverview({ system, systemFailed, scan, scanning, run, names, runDevice }: SystemOverviewProps) {
   const titleId = useId();
 
@@ -64,11 +63,8 @@ export function SystemOverview({ system, systemFailed, scan, scanning, run, name
 
   return (
     <div className="detail-scroll scroll">
-      <article className="detail-content" aria-labelledby={titleId}>
-        <header className="detail-head">
-          <span className="detail-icon">
-            <FormFactorIcon formFactor={system.formFactor} size={20} />
-          </span>
+      <article className="detail-content overview" aria-labelledby={titleId}>
+        <header className="detail-head overview-head">
           <div>
             <h1 id={titleId} className="overview-title">
               {model.title ?? tr.common.thisPc}
@@ -85,6 +81,7 @@ export function SystemOverview({ system, systemFailed, scan, scanning, run, name
 
         {run === null || run.phase === "running" ? null : <LastSearch run={run} names={names} runDevice={runDevice} />}
 
+        <div className="overview-facts">
         <Section title={tr.overview.system}>
           <KeyValueList>
             <KeyValue label={tr.overview.manufacturer}>
@@ -109,6 +106,7 @@ export function SystemOverview({ system, systemFailed, scan, scanning, run, name
           </KeyValueList>
         </Section>
 
+        <div>
         <Section title={tr.overview.board}>
           <KeyValueList>
             <KeyValue label={tr.overview.manufacturer}>
@@ -130,6 +128,7 @@ export function SystemOverview({ system, systemFailed, scan, scanning, run, name
             </KeyValue>
           </KeyValueList>
         </Section>
+        </div>
 
         <Section title={tr.overview.windows}>
           <KeyValueList>
@@ -162,6 +161,7 @@ export function SystemOverview({ system, systemFailed, scan, scanning, run, name
             ))}
           </KeyValueList>
         </Section>
+        </div>
       </article>
     </div>
   );
