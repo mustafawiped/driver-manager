@@ -157,7 +157,14 @@ export function jobReducer(state: JobRun | null, action: JobAction): JobRun | nu
 // Wording ----------------------------------------------------------------------------------
 
 /** Each stage as a plain phrase (CONTRACTS.md 11, ARCHITECTURE.md 11.2 and 12.1). */
-export const STAGE_TEXT: Readonly<Record<JobStage, string>> = tr.job.stage;
+const STAGE_TEXT: Readonly<Record<JobStage, string>> = tr.job.stage;
+
+/** The stage in plain words, for an item of this kind. */
+export function stageText(stage: JobStage, kind: PlanItemKind | undefined): string {
+  if (stage === "installing" && kind === "remove") return tr.job.stageRemoving;
+  if (stage === "installing" && kind === "reinstall") return tr.job.stageReinstalling;
+  return STAGE_TEXT[stage];
+}
 
 /** A job-wide stage with more to say than its phrase. */
 export const STAGE_NOTE: Partial<Record<JobStage, string>> = {
@@ -202,6 +209,11 @@ export function outcomeMeta(outcome: ItemOutcome, kind: PlanItemKind): OutcomeMe
     case "installed": {
       const report = outcome.detail;
       if (kind === "deleteBackup") return { label: tr.job.outcomeBackupDeleted, tone: "ok", detail: null, final: false };
+      if (kind === "remove") {
+        const others = report.alsoUpdated.length;
+        return { label: tr.job.outcomeRemoved, tone: "ok", detail: others === 0 ? null : tr.job.otherChanged(others), final: false };
+      }
+      if (kind === "reinstall") return { label: tr.job.outcomeReinstalled, tone: "ok", detail: null, final: false };
       return {
         label: tr.job.outcomeInstalled,
         tone: "ok",
@@ -264,6 +276,10 @@ export function jobTitle(job: JobRun): string {
       return running ? tr.job.titleRollingBack : tr.job.titleRollbackEnded;
     case "deleteBackup":
       return running ? tr.job.titleDeletingBackup : tr.job.titleDeleteEnded;
+    case "remove":
+      return running ? tr.job.titleRemoving : tr.job.titleRemoveEnded;
+    case "reinstall":
+      return running ? tr.job.titleReinstalling : tr.job.titleReinstallEnded;
   }
 }
 

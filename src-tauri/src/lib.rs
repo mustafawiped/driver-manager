@@ -91,6 +91,7 @@ fn jobs(
             dm_sources::allowlist(),
             dm_net::NetConfig::default(),
         )?),
+        store: Arc::new(dm_windows::WindowsDriverStore::new()),
     };
     Ok(Jobs::new(deps, paths))
 }
@@ -176,6 +177,8 @@ pub fn run() {
             commands::plan_install,
             commands::plan_rollback,
             commands::plan_delete_backup,
+            commands::plan_remove,
+            commands::plan_reinstall,
             commands::execute_plan,
             commands::cancel_job,
             commands::list_history,

@@ -19,6 +19,8 @@ export const ACTION_LABELS: Readonly<Record<HistoryAction, string>> = {
   rollback: tr.history.actionRollback,
   vendorInstall: tr.history.actionVendorInstall,
   backupDeleted: tr.history.actionBackupDeleted,
+  remove: tr.history.actionRemove,
+  reinstall: tr.history.actionReinstall,
 };
 
 /** Newest first; entries with the same time keep the order `list_history` gave them. */
@@ -33,8 +35,9 @@ function laterReverting(entry: HistoryEntry, all: readonly HistoryEntry[], actio
   return all.find((e) => e.reverts === entry.id && e.action === action && e.id !== entry.id) ?? null;
 }
 
-function changedDriver(entry: HistoryEntry): boolean {
-  return entry.action === "install" || entry.action === "vendorInstall";
+/** The entry changed a driver in a way that can be undone: an install or a removal. */
+export function changedDriver(entry: HistoryEntry): boolean {
+  return entry.action === "install" || entry.action === "vendorInstall" || entry.action === "remove";
 }
 
 /**
@@ -57,7 +60,7 @@ export function currentRollback(entry: HistoryEntry, all: readonly HistoryEntry[
 
 /**
  * The entry has a backup of the previous driver that the user can delete (12.4): an install
- * that exported one, whose backup no later entry deleted.
+ * or a removal that exported one, whose backup no later entry deleted.
  */
 export function backupDeletable(entry: HistoryEntry, all: readonly HistoryEntry[]): boolean {
   return changedDriver(entry) && entry.backupDir !== null && laterReverting(entry, all, "backupDeleted") === null;

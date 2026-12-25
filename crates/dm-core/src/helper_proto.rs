@@ -8,8 +8,8 @@ use crate::{
     version::{DriverDate, DriverVersion},
 };
 
-/// 2: `HelperJob::language`.
-pub const HELPER_PROTOCOL_VERSION: u32 = 2;
+/// 2: `HelperJob::language`. 3: `HelperItem::Remove` and `HelperItem::Reinstall`.
+pub const HELPER_PROTOCOL_VERSION: u32 = 3;
 
 /// Largest pipe message either side accepts: 16 MiB. The app checks the serialized job
 /// against it before it launches the helper.
@@ -128,6 +128,35 @@ pub struct DeleteBackupOrder {
     pub history_id: HistoryId,
 }
 
+/// Removes the driver package a device uses. Windows moves every device on the package to
+/// its next-best driver, or leaves it without one. The helper exports the package first and
+/// writes one `HistoryAction::Remove` entry per device (ARCHITECTURE.md 12.7).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoveOrder {
+    pub device: DeviceId,
+    /// The INF the plan showed. Only compared: the helper reads the device's INF itself and
+    /// ends the item `Blocked(PlanChanged)` when it is another one.
+    pub inf_name: String,
+    /// Other present devices on the package, as the plan showed them. The helper checks the
+    /// set again and ends the item `Blocked(PlanChanged)` when it differs.
+    pub also_affected: Vec<DeviceId>,
+    /// Risk flags the user acknowledged; every risk the helper finds must be here.
+    pub acknowledged_risks: Vec<RiskFlag>,
+}
+
+/// Installs the driver a device already uses once more, on this device only, from the INF
+/// Windows already has (ARCHITECTURE.md 12.7).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReinstallOrder {
+    pub device: DeviceId,
+    /// The INF the plan showed; the same rule as `RemoveOrder::inf_name`.
+    pub inf_name: String,
+    /// Risk flags the user acknowledged; every risk the helper finds must be here.
+    pub acknowledged_risks: Vec<RiskFlag>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase")]
 pub enum HelperItem {
@@ -135,6 +164,8 @@ pub enum HelperItem {
     Rollback(RollbackOrder),
     VendorInstall(VendorInstallOrder),
     DeleteBackup(DeleteBackupOrder),
+    Remove(RemoveOrder),
+    Reinstall(ReinstallOrder),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

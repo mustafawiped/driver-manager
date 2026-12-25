@@ -254,6 +254,15 @@ pub struct RollbackRequest {
     pub dry_run: bool,
 }
 
+/// `plan_remove` and `plan_reinstall`: the change applies to the driver `device` uses now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct DeviceDriverRequest {
+    pub device: DeviceId,
+    pub dry_run: bool,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]

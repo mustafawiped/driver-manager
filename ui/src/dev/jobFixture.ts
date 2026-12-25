@@ -174,6 +174,56 @@ export function rollbackPlan(entry: HistoryEntry, views: readonly DeviceView[], 
   return newPlan([item], dryRun, restorePointFor(restore));
 }
 
+/** `plan_remove` (12.7): the package goes from every device that uses the same INF. */
+export function removePlan(view: DeviceView, views: readonly DeviceView[], dryRun: boolean, restore: RestoreStatus): InstallPlan {
+  const { device } = view;
+  const inf = device.driver?.infName.toLowerCase();
+  const others = views.filter((v) => v.device.id !== device.id && v.device.state.present && v.device.driver?.infName.toLowerCase() === inf);
+  const kinds = [view, ...others].map((v) => v.device.category);
+  // The preview's guess: only display and network devices have an in-box fallback.
+  const fallback = device.category === "display" || device.category === "network";
+  const risks: RiskFlag[] = [
+    ...(fallback ? [] : (["noOtherDriver"] as const)),
+    ...(kinds.some((k) => k === "input" || k === "usb" || k === "bluetooth") ? (["mayLoseInput"] as const) : []),
+    ...(kinds.includes("network") ? (["mayLoseNetwork"] as const) : []),
+    ...(others.length > 0 ? (["affectsOtherDevices"] as const) : []),
+    ...(kinds.includes("display") ? (["displayFlicker"] as const) : []),
+  ];
+  const item: PlanItem = {
+    kind: "remove",
+    candidateId: null,
+    historyId: null,
+    title: `Sürücüyü kaldır: ${device.name}`,
+    devices: [device.id],
+    alsoAffected: others.map((v) => v.device.id),
+    from: installedSnapshot(view),
+    to: fallback
+      ? { infName: "inbox.inf", provider: "Microsoft", version: "10.0.26100.1", date: "2006-06-21", signature: "inbox" }
+      : { infName: null, provider: null, version: null, date: null, signature: "unknown" },
+    installMethod: "infPackage",
+    risks,
+  };
+  return newPlan([item], dryRun, restorePointFor(restore));
+}
+
+/** `plan_reinstall` (12.7): the same driver again, on this device alone. */
+export function reinstallPlan(view: DeviceView, dryRun: boolean, restore: RestoreStatus): InstallPlan {
+  const from = installedSnapshot(view);
+  const item: PlanItem = {
+    kind: "reinstall",
+    candidateId: null,
+    historyId: null,
+    title: `Sürücüyü yeniden yükle: ${view.device.name}`,
+    devices: [view.device.id],
+    alsoAffected: [],
+    from,
+    to: from ?? { infName: null, provider: null, version: null, date: null, signature: "unknown" },
+    installMethod: "infPackage",
+    risks: deviceRisks(view),
+  };
+  return newPlan([item], dryRun, restorePointFor(restore));
+}
+
 /** `plan_delete_backup`: no driver changes, so no restore point (12.1 step 5). */
 export function deleteBackupPlan(entry: HistoryEntry): InstallPlan {
   const item: PlanItem = {
@@ -357,7 +407,7 @@ export async function runFakeJob(ctx: FakeJobContext): Promise<JobSummary> {
       done(i, { result: "cancelled" });
       continue;
     }
-    if (item.kind !== "deleteBackup") {
+    if (item.kind !== "deleteBackup" && item.kind !== "reinstall") {
       send({ kind: "stage", data: { item: i, stage: "backingUp" } });
       await step(500);
     }
@@ -371,7 +421,8 @@ export async function runFakeJob(ctx: FakeJobContext): Promise<JobSummary> {
     }
     send({ kind: "stage", data: { item: i, stage: "finalizing" } });
     await step(400);
-    const published = item.kind === "deleteBackup" ? null : `oem${100 + Math.floor(Math.random() * 80)}.inf`;
+    const adds = item.kind === "install" || item.kind === "rollback";
+    const published = adds ? `oem${100 + Math.floor(Math.random() * 80)}.inf` : null;
     const rebootRequired = item.risks.includes("rebootLikely");
     reboot ||= rebootRequired;
     const report = { publishedInf: published, devicesUpdated: item.kind === "deleteBackup" ? [] : item.devices, alsoUpdated: item.alsoAffected, rebootRequired };
@@ -380,6 +431,8 @@ export async function runFakeJob(ctx: FakeJobContext): Promise<JobSummary> {
       install: `Installed ${published ?? "the package"}; the device uses it.`,
       rollback: `Rolled back to ${item.to.version ?? "the previous driver"}; the device uses ${published ?? "it"}.`,
       deleteBackup: "Backup deleted.",
+      remove: "The driver was removed; its backup was kept.",
+      reinstall: "The same driver was installed again.",
     }[item.kind];
     log("info", message, i);
     done(i, outcome);
@@ -389,23 +442,23 @@ export async function runFakeJob(ctx: FakeJobContext): Promise<JobSummary> {
         id,
         jobId,
         at: iso(Date.now()),
-        action: item.kind === "install" ? "install" : item.kind === "rollback" ? "rollback" : "backupDeleted",
+        action: item.kind === "deleteBackup" ? "backupDeleted" : item.kind,
         reverts: item.historyId,
         deviceId: device,
         deviceName: ctx.deviceName(device),
         source: ctx.candidate(item.candidateId)?.source ?? null,
         from: item.kind === "deleteBackup" ? null : item.from,
-        to: item.kind === "deleteBackup" ? null : { ...item.to, infName: published },
+        to: item.kind === "deleteBackup" || (item.kind === "remove" && item.to.infName === null) ? null : { ...item.to, infName: published ?? item.to.infName },
         packageSha256: item.kind === "install" ? randomHex(64) : null,
         publishedInf: published,
         packageAddedByJob: item.kind === "install",
-        backupDir: item.kind === "install" && item.from !== null ? `backups\\${id}` : null,
+        backupDir: (item.kind === "install" || item.kind === "remove") && item.from !== null ? `backups\\${id}` : null,
         restorePointSequence: sequence,
         outcome,
         rollback:
-          item.kind === "install"
+          item.kind === "install" || item.kind === "remove"
             ? { state: "available" }
-            : { state: "unavailable", reason: item.kind === "rollback" ? "This entry is a rollback." : "This entry deleted a backup." },
+            : { state: "unavailable", reason: "This entry cannot be rolled back." },
       });
     }
   }

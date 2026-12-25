@@ -20,6 +20,12 @@ export const plan = {
       "Yalnızca Microsoft Update Catalog'da bulundu. Windows Update bunu bu bilgisayara sunmuyor ve Catalog paketleri başka üreticilerin bilgisayarları için olabilir.",
     replacesOemDriver: "Bir yonga üreticisinin genel sürücüsü, bilgisayarınızın üreticisinin sağladığı sürücünün yerini alır.",
     madeForOtherMaker: "Catalog, ne bilgisayarınızın ne de yonganın üreticisi olan bir şirketin adını veriyor.",
+    noOtherDriver:
+      "Windows'ta en az bir cihaz için başka uygun sürücü yok. O cihaz, yeni bir sürücü kurulana ya da bu değişiklik Geçmiş'ten geri alınana kadar çalışmaz.",
+    mayLoseInput:
+      "Klavyeniz, fareniz ya da dokunmatik yüzeyiniz bu cihaza bağlı olabilir. Çalışmazlarsa değişikliği geri almak için başka bir giriş aygıtı gerekir.",
+    mayLoseNetwork:
+      "Yerine geçecek sürücü çalışmazsa internet bağlantınız gider ve yeni sürücü indirilemez. Yedekten geri almak internet gerektirmez.",
   },
 
   // Restore point.
@@ -53,9 +59,15 @@ export const plan = {
   kindInstall: "Kurulum",
   kindRollback: "Geri alma",
   kindDeleteBackup: "Yedek silme",
+  kindRemove: "Kaldırma",
+  kindReinstall: "Yeniden yükleme",
 
   // The dialog's title.
   titleCheckRollback: "Geri almayı denetle",
+  titleCheckRemove: "Kaldırmayı denetle",
+  titleCheckReinstall: "Yeniden yüklemeyi denetle",
+  titleRemove: "Sürücüyü kaldır",
+  titleReinstall: "Sürücüyü yeniden yükle",
   titleCheck: (n: number) => `${formatCount(n)} sürücüyü denetle`,
   titleInstall: (n: number) => `${formatCount(n)} sürücüyü kur`,
   titleRollback: (n: number) => `${formatCount(n)} sürücüyü geri al`,
@@ -73,11 +85,15 @@ export const plan = {
   confirmRollback: "Geri al",
   confirmDeleteBackup: "Yedeği sil",
   confirmDeleteBackups: "Yedekleri sil",
+  confirmRemove: "Kaldır",
+  confirmReinstall: "Yeniden yükle",
   confirmContinue: "Devam et",
 
   // The sentence under the title.
   leadDryRun:
     "Uygulama her paketi indirip doğrular ve Windows'a onu nasıl sıraladığını sorar. Bu bilgisayarda hiçbir şey değişmez ve Windows izin istemez.",
+  leadDryRunShow:
+    "Uygulama yalnızca nelerin değişeceğini gösterir. Bu bilgisayarda hiçbir şey değişmez ve Windows izin istemez.",
   leadNothingYet: "Henüz hiçbir şey değişmedi.",
   leadReview: "Aşağıdaki değişiklikleri gözden geçirin.",
   leadElevation:
@@ -87,6 +103,11 @@ export const plan = {
   methodExtracted: "Üreticinin paketi önce üreticinin kendi paket açıcısıyla açılır.",
   methodVendorInstaller: "Üreticinin yükleyicisi kendi pencereleriyle, görünür şekilde çalışır.",
   methodLocal: "Bu bilgisayarda zaten bulunan bir kopyadan.",
+
+  // What to know before a removal or a reinstall.
+  removeNote:
+    "Önce sürücünün yedeği alınır; Geçmiş'ten geri dönebilirsiniz. Windows Update bu sürücüyü daha sonra kendiliğinden yeniden kurabilir.",
+  reinstallNote: "Sürüm değişmez ve hiçbir şey indirilmez. Cihaz kısa bir süre çalışmayabilir.",
 
   // An item's device lists.
   devicesFor: "Hedef",
@@ -103,7 +124,7 @@ export const plan = {
   lockedNote: "Bu adayın kurulabilmesi için önce paketinin denetlenmesi gerekiyor, bu yüzden deneme olarak çalışır.",
   planError: (message: string) => `Uygulama bir plan oluşturamadı. ${message}`,
   nothingToChange: "Değiştirilecek bir şey yok.",
-  wouldInvolve: "Gerçek bir kurulumda olacaklar",
+  wouldInvolve: "Gerçek işlemde olacaklar",
   tickEach: "Devam etmeden önce her birini işaretleyin",
   restoreSection: "Geri yükleme noktası",
   consentRequired: "Devam etmek için gerekli. Yardımcı programın kendi penceresi bu seçimi yeniden gösterir.",
@@ -116,4 +137,8 @@ export const plan = {
   noDriverInstalled: "Kurulu sürücü yok",
   returnsTo: "Dönülecek sürücü",
   installs: "Kurulacak sürücü",
+  removes: "Kaldırılacak sürücü",
+  replacedBy: "Yerine geçecek sürücü",
+  noOtherDriver: "Başka uygun sürücü yok",
+  sameDriver: "Yeniden yüklenecek sürücü",
 } as const;

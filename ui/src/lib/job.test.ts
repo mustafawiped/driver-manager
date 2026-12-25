@@ -17,6 +17,7 @@ import {
   jobTitle,
   outcomeCounts,
   outcomeMeta,
+  stageText,
   restartRequired,
   type JobRun,
 } from "./job";
@@ -146,6 +147,17 @@ describe("outcomeMeta", () => {
     );
     const kept = outcomeMeta({ result: "wouldInstall", detail: { devices: ["A"], alsoAffected: [], verdict: "lowerRank", signature } }, "install");
     expect(kept.label).toBe("Denetlendi: güncelleme değil");
+  });
+
+  it("names a removal and a reinstall", () => {
+    expect(outcomeMeta(INSTALLED, "remove").label).toBe("Kaldırıldı");
+    expect(outcomeMeta(INSTALLED, "remove").detail).toBeNull();
+    expect(outcomeMeta({ result: "installed", detail: { ...REPORT, alsoUpdated: ["B"] } }, "remove").detail).toBe("1 cihaz daha değişti.");
+    expect(outcomeMeta(INSTALLED, "reinstall").label).toBe("Yeniden yüklendi");
+    expect(stageText("installing", "remove")).toBe("Kaldırılıyor");
+    expect(stageText("installing", "reinstall")).toBe("Yeniden yükleniyor");
+    expect(stageText("installing", "install")).toBe("Kuruluyor");
+    expect(stageText("backingUp", "remove")).toBe("Geçerli sürücü kaydediliyor");
   });
 
   it("names a backup deletion and the devices an install moved", () => {

@@ -22,7 +22,8 @@ historyId: HistoryId | null, title: string,
 devices: Array<DeviceId>, 
 /**
  * Other present devices the item also changes: the package would install on them too,
- * or (rollback method 3) they use the package it removes. Shown in the confirmation dialog.
+ * or (rollback method 3, `Remove`) they use the package it removes. Shown in the
+ * confirmation dialog.
  */
 alsoAffected: Array<DeviceId>, from: DriverSnapshot | null, to: DriverSnapshot, 
 /**

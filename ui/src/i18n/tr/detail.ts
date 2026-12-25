@@ -26,6 +26,15 @@ export const detail = {
   rank: "Sürücü derecesi",
   noRank: "Windows bu sürücü için bir derece bildirmedi.",
 
+  removeDriver: "Sürücüyü kaldır",
+  removeTitle: "Kaldırmayı planlar ve onayınız için gösterir",
+  reinstallDriver: "Sürücüyü yeniden yükle",
+  reinstallTitle: "Aynı sürücünün yeniden yüklenmesini planlar ve onayınız için gösterir",
+  refusedNotPresent: "Cihaz bağlı değil, bu yüzden sürücüsü değiştirilemez.",
+  refusedFirmware: "Uygulama donanım yazılımını değiştirmez.",
+  refusedInbox: "Bu sürücü Windows'un bir parçası, bu yüzden kaldırılamaz.",
+  refusedNoVersion: "Windows bu sürücünün sürümünü ve tarihini bildirmiyor, bu yüzden yeniden yüklenemez.",
+
   signatureType: "Tür",
   signer: "İmzalayan",
   issuer: "Veren",

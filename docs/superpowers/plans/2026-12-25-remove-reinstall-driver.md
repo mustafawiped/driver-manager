@@ -1,6 +1,7 @@
 # Remove driver and Reinstall driver: plan
 
-Status: planned, not started. Asked for on 2026-12-25; no code is written yet.
+Status: built on 2026-12-26 with the four proposals below; the result is ARCHITECTURE.md 12.7.
+Firmware is refused for both. Not yet proven with a real driver change: the tests use fakes.
 
 **Goal:** every device's detail gets two buttons, **Remove driver** ("Sürücüyü kaldır") and
 **Reinstall driver** ("Sürücüyü yeniden yükle").
@@ -41,18 +42,18 @@ dialog, restore point, history entry (ARCHITECTURE.md 7.3, 12.1). Nothing runs o
 
 ## Work
 
-- [ ] `dm-core`: `PlanItemKind`, `HistoryAction`, helper orders, any new `RiskFlag`; raise
+- [x] `dm-core`: `PlanItemKind`, `HistoryAction`, helper orders, any new `RiskFlag`; raise
   `HELPER_PROTOCOL_VERSION` to 3; regenerate the bindings. The contract that
   `delete_package` is only for packages a job added (`platform.rs`) changes here.
-- [ ] `dm-pipeline`: `PlanSpec`, `Work`, drafts, jobs, and rollback of a `Remove` entry, which
+- [x] `dm-pipeline`: `PlanSpec`, `Work`, drafts, jobs, and rollback of a `Remove` entry, which
   can cover several devices.
-- [ ] `dm-helper`: `validate`, `flow`, `dialog`, `history`. The helper derives the INF and the
+- [x] `dm-helper`: `validate`, `flow`, `dialog`, `history`. The helper derives the INF and the
   affected devices itself and ends `Blocked(PlanChanged)` when they differ from the plan.
-- [ ] `dm-windows`: reinstall on one device, next to the `ExportedPackage` path.
-- [ ] `src-tauri`: `plan_remove` and `plan_reinstall` in `commands.rs`, `lib.rs`, `build.rs`,
+- [x] `dm-windows`: reinstall on one device, next to the `ExportedPackage` path.
+- [x] `src-tauri`: `plan_remove` and `plan_reinstall` in `commands.rs`, `lib.rs`, `build.rs`,
   permissions and capability.
-- [ ] `ui`: `PlanSpec` in `lib/plan.ts`, buttons in `DriverSection` (`DeviceDetail.tsx`),
+- [x] `ui`: `PlanSpec` in `lib/plan.ts`, buttons in `DriverSection` (`DeviceDetail.tsx`),
   `ConfirmPlan`, job and history texts, tr and en, preview fixtures. Neither button is gold.
-- [ ] Docs: ARCHITECTURE.md 7 and 12, CONTRACTS.md, DESIGN.md.
-- [ ] Tests: helper flow (shared package, in-box, changed set, failed export, cancel), plan and
+- [x] Docs: ARCHITECTURE.md 7 and 12, CONTRACTS.md, DESIGN.md.
+- [x] Tests: helper flow (shared package, in-box, changed set, failed export, cancel), plan and
   history rules, UI plan logic. The real driver changes run only in a VM, never on the user's PC.

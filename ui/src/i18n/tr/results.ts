@@ -70,6 +70,9 @@ export const results = {
     builtForOlderWindows: "Eski Windows için yapılmış",
     possiblyWithdrawn: "Geri çekilmiş olabilir",
     madeForOtherMaker: "Büyük olasılıkla başka bir üreticinin bilgisayarları için yapılmış",
+    noOtherDriver: "Cihaz sürücüsüz kalır",
+    mayLoseInput: "Klavye ya da fare çalışmayabilir",
+    mayLoseNetwork: "Ağ bağlantısı gidebilir",
   },
 
   olderWindows:

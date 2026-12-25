@@ -997,6 +997,10 @@ builds a plan with one `DeleteBackup` item, and `execute_plan` sends a
 `DeleteBackupOrder`. So the deletion gets the confirmation dialog, the UAC
 prompt and the helper's own dialog (section 12.4).
 
+So do **Remove driver** and **Reinstall driver** on a device: `plan_remove` and
+`plan_reinstall` build a plan with one `Remove` or `Reinstall` item, and
+`execute_plan` sends a `RemoveOrder` or `ReinstallOrder` (section 12.7).
+
 ## 8. Hardware detection
 
 Phase 2, with two Phase 3 additions: the in-box driver kinds (D31) and the
@@ -1971,9 +1975,9 @@ Phase 4 (vendor installers: Phase 5). All steps run in `dm-helper`.
    that section 4.2 already validated. The helper rejects `\\`, `\\?\`, `\\.\`
    and `\??\` prefixes, and any drive for which `GetDriveTypeW` is not
    `DRIVE_FIXED`. **Policy**: the helper then re-reads the `UpdatePolicy`
-   registry values (section 8.4) itself. On a managed PC every `Install` and
-   `VendorInstall` item ends `Blocked(ManagedByPolicy)`; `Rollback` and
-   `DeleteBackup` items still run.
+   registry values (section 8.4) itself. On a managed PC every `Install`,
+   `VendorInstall`, `Remove` and `Reinstall` item ends
+   `Blocked(ManagedByPolicy)`; `Rollback` and `DeleteBackup` items still run.
 2. **Stage** each install item: create
    `%ProgramData%\DriverManager\staging\<helper UUID>\<item index>`
    (admin-only), where `<helper UUID>` is a UUID v4 the helper generates and
@@ -2088,8 +2092,8 @@ deletes backups).
 
 ### 12.3 What history records
 
-Per device: the action (`Install`, `Rollback`, `VendorInstall` or
-`BackupDeleted`), the driver before and after (INF, provider, version, date,
+Per device: the action (`Install`, `Rollback`, `VendorInstall`,
+`BackupDeleted`, `Remove` or `Reinstall`), the driver before and after (INF, provider, version, date,
 signature), the source and the package SHA-256, the published `oem<N>.inf`,
 whether this job added that package to the driver store
 (`package_added_by_job`), the backup directory, the restore point sequence,
@@ -2143,6 +2147,9 @@ gets the confirmation dialog, the UAC prompt and the helper's own dialog. The
 helper deletes `backups\<history-id>`, derived from its own entry, and appends
 a `BackupDeleted` entry whose `reverts` names the original entry.
 
+A `Remove` entry (12.7) is rolled back with method 2 only: the package it
+removed is in its backup.
+
 ### 12.5 After install
 
 On the next scan, devices whose history says "we installed X" but now use a
@@ -2182,6 +2189,40 @@ Rollback uses the exported package (12.4 method 2) or `DiRollbackDriver`
 (method 1). Method 3 runs only when `package_added_by_job` is true. For a
 vendor install the helper sets it when the device's new `oem<N>.inf` name was
 not in `%windir%\INF` before the installer started.
+
+### 12.7 Remove and reinstall
+
+Both act on the driver a device uses now, are planned from the last scan, and
+go through the confirmation dialog, the UAC prompt and the helper's own dialog
+like every change. A dry run shows the plan and changes nothing; its items end
+`Skipped`. Both are refused for a device that is not present, for firmware, on
+a managed PC (D9) and on a read-only one (D15). The helper checks everything
+again from its own reads and ends the item `Blocked(PlanChanged)` when the
+device's INF, the set of affected devices or the risks differ from the order.
+
+**Remove** (`plan_remove`):
+
+- Only a third-party package (`oem<N>.inf`) can be removed; a driver that ships
+  with Windows cannot.
+- The package goes, not the driver of one device: every present device on it is
+  listed as `also_affected`, with `RiskFlag::AffectsOtherDevices`.
+- The plan asks the oracle for each device's next-best driver without the
+  package and shows it as the item's `to`. Without one the item carries
+  `RiskFlag::NoOtherDriver`: that device stops working. This is refused for a
+  boot-critical device.
+- `MayLoseInput` marks input, USB and Bluetooth devices, `MayLoseNetwork`
+  network ones. The confirmation also says that Windows Update may install the
+  driver again.
+- The helper exports the package first, once per device, because each history
+  entry owns its backup. If the export fails, nothing is removed. Then it calls
+  `DiUninstallDriverW` and appends one `HistoryAction::Remove` entry per
+  device. `to` is `None` for a device left without a driver.
+
+**Reinstall** (`plan_reinstall`): installs the same driver again on this device
+alone, with `DiInstallDevice` and the driver node of the device's own INF,
+version and date in `%windir%\INF`. It works for drivers that ship with Windows
+too, downloads nothing, and leaves the driver store as it is. The
+`HistoryAction::Reinstall` entry has no backup and cannot be rolled back.
 
 ## 13. Security
 
@@ -2263,6 +2304,8 @@ fn main() {
             "plan_install",
             "plan_rollback",
             "plan_delete_backup",
+            "plan_remove",
+            "plan_reinstall",
             "execute_plan",
             "cancel_job",
             "list_history",
@@ -2290,6 +2333,8 @@ fn main() {
     commands::plan_install,
     commands::plan_rollback,
     commands::plan_delete_backup,
+    commands::plan_remove,
+    commands::plan_reinstall,
     commands::execute_plan,
     commands::cancel_job,
     commands::list_history,
@@ -2648,7 +2693,9 @@ still validates the root and every child it opens (section 4.3).
 - **History**: entries with outcome and rollback availability, derived from
   later entries (12.3). Rollback opens the same confirmation dialog for a
   rollback plan. Delete backup (Phase 5) does the same for a
-  `plan_delete_backup` plan. A Log tab (`ui/src/views/Log.tsx`, Phase 4) lists
+  `plan_delete_backup` plan. Remove driver and Reinstall driver stand under the
+  installed driver's facts in the device detail; a refused one is disabled, and
+  the reason is written under it (12.7). A Log tab (`ui/src/views/Log.tsx`, Phase 4) lists
   app and helper log records through `list_log`, filtered by job or device.
 - **Settings**: sources on or off with their trust tier and what each sends
   (`SourceInfo.sends`, section 9.11, D14), the Driver Store among them (on by

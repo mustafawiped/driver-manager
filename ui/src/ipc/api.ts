@@ -9,6 +9,7 @@ import type { AssistantRequest } from "../bindings/AssistantRequest";
 import type { AssistantStatus } from "../bindings/AssistantStatus";
 import type { Confirmation } from "../bindings/Confirmation";
 import type { DeviceDetail } from "../bindings/DeviceDetail";
+import type { DeviceDriverRequest } from "../bindings/DeviceDriverRequest";
 import type { DeviceId } from "../bindings/DeviceId";
 import type { DriverCandidate } from "../bindings/DriverCandidate";
 import type { HistoryEntry } from "../bindings/HistoryEntry";
@@ -86,6 +87,8 @@ export const api = {
   planInstall: (request: PlanRequest) => invoke<InstallPlan>("plan_install", { request }),
   planRollback: (request: RollbackRequest) => invoke<InstallPlan>("plan_rollback", { request }),
   planDeleteBackup: (historyId: HistoryId) => invoke<InstallPlan>("plan_delete_backup", { historyId }),
+  planRemove: (request: DeviceDriverRequest) => invoke<InstallPlan>("plan_remove", { request }),
+  planReinstall: (request: DeviceDriverRequest) => invoke<InstallPlan>("plan_reinstall", { request }),
   executePlan: (confirmation: Confirmation, onEvent: (e: JobEvent) => void) =>
     invoke<JobSummary>("execute_plan", { confirmation, onEvent: channel(onEvent) }),
   cancelJob: (jobId: JobId) => invoke<void>("cancel_job", { jobId }),

@@ -6,9 +6,11 @@ export const history = {
   actionRollback: "Rolled back",
   actionVendorInstall: "Ran the vendor's installer",
   actionBackupDeleted: "Deleted a backup",
+  actionRemove: "Removed the driver",
+  actionReinstall: "Reinstalled",
 
   // Rollback availability, derived from later entries.
-  onlyInstallRollsBack: "Only an install can be rolled back.",
+  onlyInstallRollsBack: "Only an install or a removal can be rolled back.",
   rolledBackOn: (at: string) => `Rolled back on ${at}.`,
   backupDeletedOn: (at: string) => `Its backup was deleted on ${at}.`,
 

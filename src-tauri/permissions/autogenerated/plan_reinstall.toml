@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-plan-reinstall"
+description = "Enables the plan_reinstall command without any pre-configured scope."
+commands.allow = ["plan_reinstall"]
+
+[[permission]]
+identifier = "deny-plan-reinstall"
+description = "Denies the plan_reinstall command without any pre-configured scope."
+commands.deny = ["plan_reinstall"]

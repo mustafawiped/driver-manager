@@ -17,6 +17,9 @@
 //!   window.
 //! - Delete: `SetupUninstallOEMInfW` without `SUOI_FORCEDELETE` (fails while a device uses
 //!   it), or `DiUninstallDriverW`, which first moves devices to their next-best driver.
+//! - Remove (12.7): `DiUninstallDriverW` on the package the user chose.
+//! - Reinstall (12.7): `DiInstallDevice` on the one device with the driver node of its own
+//!   INF, published or in-box, whose version and date are the installed driver's.
 //!
 //! The `newdev.dll` functions are resolved at run time from System32 (`syslib`).
 
@@ -104,6 +107,67 @@ fn published_path(published_inf: &str) -> Result<PathBuf, PlatformError> {
     Ok(crate::known::windows_directory()?
         .join("INF")
         .join(published_inf))
+}
+
+/// `%windir%\INF\<name>` for any INF name Windows reports for a device, in-box ones too:
+/// a bare `.inf` file name, nothing that could leave the folder.
+fn windows_inf_path(inf_name: &str) -> Result<PathBuf, PlatformError> {
+    let bare = inf_name
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+        && !inf_name.starts_with('.')
+        && inf_name.len() > 4
+        && inf_name.to_ascii_lowercase().ends_with(".inf");
+    if !bare {
+        return Err(invalid("DriverStore", "not a bare INF file name"));
+    }
+    Ok(crate::known::windows_directory()?
+        .join("INF")
+        .join(inf_name))
+}
+
+/// `DiUninstallDriverW` on a published package: every device on it moves to its next-best
+/// driver, then the package leaves the store. Returns whether a restart is needed.
+fn uninstall_driver(published_inf: &str) -> Result<bool, PlatformError> {
+    let newdev = NewDev::get()?;
+    let wide = path_to_wide(&published_path(published_inf)?);
+    let mut reboot = BOOL(0);
+    // SAFETY: no window; `wide` is NUL-terminated; flags 0; valid out pointer.
+    let ok = unsafe {
+        (newdev.DiUninstallDriverW)(HWND::default(), PCWSTR(wide.as_ptr()), 0, &mut reboot)
+    };
+    if !ok.as_bool() {
+        return Err(last_error(
+            "DiUninstallDriverW",
+            "the package was not removed",
+        ));
+    }
+    Ok(reboot.as_bool())
+}
+
+/// Installs the node of `inf` with exactly this version and date on `device` alone
+/// (`DiInstallDevice`). Returns whether a restart is needed.
+fn install_node(
+    device: &DeviceId,
+    inf: &Path,
+    recorded: (DriverVersion, DriverDate),
+) -> Result<bool, PlatformError> {
+    let newdev = NewDev::get()?;
+    let one = OneDevice::open(device)?;
+    let node = one.node_from(inf, recorded)?;
+    let mut reboot = BOOL(0);
+    // SAFETY: the set is open, `data` names its device and `node` is a node of its driver
+    // list; no window; flags 0; `reboot` is a valid out pointer.
+    let ok = unsafe {
+        (newdev.DiInstallDevice)(HWND::default(), one.set, &one.data, &node, 0, &mut reboot)
+    };
+    if !ok.as_bool() {
+        return Err(last_error(
+            "DiInstallDevice",
+            "the driver was not installed",
+        ));
+    }
+    Ok(reboot.as_bool())
 }
 
 /// Every present device and the INF of its driver, if any.
@@ -430,7 +494,7 @@ impl OneDevice {
             invalid(
                 "SetupDiEnumDriverInfoW",
                 format!(
-                    "none of the {found} driver node(s) of the backup for this device is \
+                    "none of the {found} driver node(s) of the INF for this device is \
                      version {} ({})",
                     recorded.0, recorded.1
                 ),
@@ -651,48 +715,15 @@ impl DriverInstaller for WindowsDriverInstaller {
                 let recorded = recorded_driver(inf_path).map_err(InstallError::Rollback)?;
                 let (name, _) = copy_oem_inf(inf_path).map_err(InstallError::Rollback)?;
                 let store_inf = published_path(&name).map_err(InstallError::Rollback)?;
-                let one = OneDevice::open(device).map_err(InstallError::Rollback)?;
-                let node = one
-                    .node_from(&store_inf, recorded)
-                    .map_err(InstallError::Rollback)?;
-                // SAFETY: the set is open, `data` names its device and `node` is a node of
-                // its driver list; flags 0; `reboot` is a valid out pointer.
-                let ok = unsafe {
-                    (newdev.DiInstallDevice)(
-                        HWND::default(),
-                        one.set,
-                        &one.data,
-                        &node,
-                        0,
-                        &mut reboot,
-                    )
-                };
-                if !ok.as_bool() {
-                    return Err(InstallError::Rollback(last_error(
-                        "DiInstallDevice",
-                        "the earlier driver was not installed",
-                    )));
-                }
+                reboot = install_node(device, &store_inf, recorded)
+                    .map_err(InstallError::Rollback)?
+                    .into();
                 published = Some(name);
             }
             RollbackMethod::RemoveNewPackage { published_inf } => {
-                let path = published_path(published_inf).map_err(InstallError::Rollback)?;
-                let wide = path_to_wide(&path);
-                // SAFETY: no window; `wide` is NUL-terminated; flags 0; valid out pointer.
-                let ok = unsafe {
-                    (newdev.DiUninstallDriverW)(
-                        HWND::default(),
-                        PCWSTR(wide.as_ptr()),
-                        0,
-                        &mut reboot,
-                    )
-                };
-                if !ok.as_bool() {
-                    return Err(InstallError::Rollback(last_error(
-                        "DiUninstallDriverW",
-                        "the package was not removed",
-                    )));
-                }
+                reboot = uninstall_driver(published_inf)
+                    .map_err(InstallError::Rollback)?
+                    .into();
             }
         }
         let after = present_driver_infs().map_err(InstallError::Rollback)?;
@@ -715,25 +746,35 @@ impl DriverInstaller for WindowsDriverInstaller {
     }
 
     fn delete_package(&self, published_inf: &str, uninstall: bool) -> Result<(), InstallError> {
-        let path = published_path(published_inf).map_err(InstallError::Install)?;
+        published_path(published_inf).map_err(InstallError::Install)?;
         if uninstall {
-            let newdev = NewDev::get().map_err(InstallError::Install)?;
-            let wide = path_to_wide(&path);
-            let mut reboot = BOOL(0);
-            // SAFETY: no window; `wide` is NUL-terminated; flags 0; valid out pointer.
-            let ok = unsafe {
-                (newdev.DiUninstallDriverW)(HWND::default(), PCWSTR(wide.as_ptr()), 0, &mut reboot)
-            };
-            if !ok.as_bool() {
-                return Err(InstallError::Install(last_error(
-                    "DiUninstallDriverW",
-                    "the package was not removed",
-                )));
-            }
-            Ok(())
+            uninstall_driver(published_inf)
+                .map(|_| ())
+                .map_err(InstallError::Install)
         } else {
             uninstall_oem_inf(published_inf).map_err(InstallError::Install)
         }
+    }
+
+    fn remove_package(&self, published_inf: &str) -> Result<bool, InstallError> {
+        uninstall_driver(published_inf).map_err(InstallError::Install)
+    }
+
+    fn reinstall(
+        &self,
+        device: &DeviceId,
+        inf_name: &str,
+        version: DriverVersion,
+        date: DriverDate,
+    ) -> Result<bool, InstallError> {
+        let inf = windows_inf_path(inf_name).map_err(InstallError::Install)?;
+        if !inf.is_file() {
+            return Err(InstallError::Install(invalid(
+                "DiInstallDevice",
+                "the driver's INF is missing",
+            )));
+        }
+        install_node(device, &inf, (version, date)).map_err(InstallError::Install)
     }
 }
 
@@ -849,6 +890,15 @@ mod tests {
         );
         assert!(published_path("machine.inf").is_err());
         assert!(published_path(r"..\oem1.inf").is_err());
+        // A reinstall takes in-box INFs too, but only by their bare name.
+        assert!(
+            windows_inf_path("machine.inf")
+                .expect("path")
+                .ends_with(r"INF\machine.inf")
+        );
+        for bad in ["", ".inf", r"..\x.inf", "a/b.inf", "C:x.inf", "x.sys"] {
+            assert!(windows_inf_path(bad).is_err(), "{bad:?}");
+        }
         assert!(
             published_path("oem12.inf")
                 .expect("path")
@@ -868,6 +918,42 @@ mod tests {
         assert!(!is_present(&DeviceId(r"ROOT\NO_SUCH_DEVICE\0000".into())).expect("absent"));
     }
 
+    /// Live, read-only: the driver node a reinstall would use exists for the installed
+    /// drivers, in-box ones included. Builds driver lists; installs nothing.
+    #[test]
+    fn installed_drivers_have_the_node_a_reinstall_needs() {
+        use crate::WindowsInventory;
+        use dm_core::{ipc::ScanOptions, platform::HardwareInventory};
+        let devices = WindowsInventory::new()
+            .devices(&ScanOptions::default())
+            .expect("devices");
+        let (mut found, mut tried, mut inbox) = (0, 0, 0);
+        for d in devices.iter().filter(|d| d.state.present) {
+            let Some((name, version, date)) = d
+                .driver
+                .as_ref()
+                .and_then(|x| Some((x.inf_name.as_str(), x.version?, x.date?)))
+            else {
+                continue;
+            };
+            if tried == 40 {
+                break;
+            }
+            tried += 1;
+            let inf = windows_inf_path(name).expect("INF path");
+            let node = OneDevice::open(&d.id).and_then(|one| one.node_from(&inf, (version, date)));
+            match node {
+                Ok(_) => {
+                    found += 1;
+                    inbox += u32::from(!is_third_party_inf(name));
+                }
+                Err(e) => eprintln!("{} {name}: {e}", d.id.redacted()),
+            }
+        }
+        eprintln!("{found} of {tried} have the node, {inbox} of them in-box");
+        assert!(tried == 0 || found * 2 > tried, "{found} of {tried}");
+    }
+
     /// The system-changing paths, for a VM with a test package at `DM_VM_TEST_INF`.
     #[test]
     #[ignore = "VM only: changes the system"]
@@ -879,6 +965,6 @@ mod tests {
         let dir = std::env::temp_dir().join("dm-vm-export");
         std::fs::create_dir_all(&dir).expect("mkdir");
         installer.export_package(&published, &dir).expect("export");
-        installer.delete_package(&published, true).expect("delete");
+        installer.remove_package(&published).expect("remove");
     }
 }

@@ -6,9 +6,11 @@ export const history = {
   actionRollback: "Geri alındı",
   actionVendorInstall: "Üreticinin yükleyicisi çalıştırıldı",
   actionBackupDeleted: "Bir yedek silindi",
+  actionRemove: "Sürücü kaldırıldı",
+  actionReinstall: "Yeniden yüklendi",
 
   // Rollback availability, derived from later entries.
-  onlyInstallRollsBack: "Yalnızca bir kurulum geri alınabilir.",
+  onlyInstallRollsBack: "Yalnızca bir kurulum ya da kaldırma geri alınabilir.",
   rolledBackOn: (at: string) => `${at} tarihinde geri alındı.`,
   backupDeletedOn: (at: string) => `Yedeği ${at} tarihinde silindi.`,
 

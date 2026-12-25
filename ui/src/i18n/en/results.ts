@@ -77,6 +77,9 @@ export const results = {
     builtForOlderWindows: "Built for older Windows",
     possiblyWithdrawn: "May have been withdrawn",
     madeForOtherMaker: "Most likely made for another maker's PCs",
+    noOtherDriver: "Leaves a device without a driver",
+    mayLoseInput: "The keyboard or mouse may stop working",
+    mayLoseNetwork: "The network may be lost",
   },
 
   olderWindows:

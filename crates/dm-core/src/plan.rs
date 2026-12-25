@@ -45,6 +45,13 @@ pub enum RiskFlag {
     /// chip vendor, so it is probably made for another maker's computers (D22, R9). The
     /// signal is [unverified] (V-40): Company can also be a board partner.
     MadeForOtherMaker,
+    /// Removing the driver leaves a device without one: Windows has no other match for it.
+    NoOtherDriver,
+    /// Removing the driver may stop a keyboard, mouse or touchpad, or the USB or Bluetooth
+    /// controller one is connected through.
+    MayLoseInput,
+    /// Removing the driver may leave the PC without the network it needs to get one again.
+    MayLoseNetwork,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
@@ -56,6 +63,11 @@ pub enum PlanItemKind {
     /// Delete the exported backup of the history entry in `history_id`. No driver changes:
     /// `to` shows the backed-up driver, and `install_method` is `InfPackage`.
     DeleteBackup,
+    /// Remove the driver package the device uses. `to` is the driver Windows is expected to
+    /// choose next; all its fields are empty when there is none.
+    Remove,
+    /// Install the driver the device already uses once more: `to` equals `from`.
+    Reinstall,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -84,7 +96,8 @@ pub struct PlanItem {
     /// Devices the user selected.
     pub devices: Vec<DeviceId>,
     /// Other present devices the item also changes: the package would install on them too,
-    /// or (rollback method 3) they use the package it removes. Shown in the confirmation dialog.
+    /// or (rollback method 3, `Remove`) they use the package it removes. Shown in the
+    /// confirmation dialog.
     pub also_affected: Vec<DeviceId>,
     pub from: Option<DriverSnapshot>,
     pub to: DriverSnapshot,

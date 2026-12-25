@@ -22,7 +22,7 @@ import { cx } from "../lib/cx";
 import { formatDuration } from "../lib/search";
 import {
   STAGE_NOTE,
-  STAGE_TEXT,
+  stageText,
   bytesText,
   canCancel,
   downloadFraction,
@@ -117,8 +117,8 @@ export function Progress({ job, deviceName, onCancel, onClose, onShowHistory, on
                     ? tr.job.starting
                     : tr.job.working
                   : stageItem === null
-                    ? `${STAGE_TEXT[stage]}…`
-                    : `${stageItem.title}: ${STAGE_TEXT[stage]}…`}
+                    ? `${stageText(stage, undefined)}…`
+                    : `${stageItem.title}: ${stageText(stage, stageItem.kind)}…`}
             </p>
             {stage === null || stageItem !== null || STAGE_NOTE[stage] === undefined ? null : (
               <p className="job-stage-note">{STAGE_NOTE[stage]}</p>
@@ -224,7 +224,7 @@ function JobItem({ item, progress, running, deviceName }: JobItemProps) {
   if (meta !== null) state = meta.label;
   else if (!running) state = tr.job.itemNotDone;
   else if (progress?.stage == null) state = tr.job.itemWaiting;
-  else state = STAGE_TEXT[progress.stage];
+  else state = stageText(progress.stage, item.kind);
 
   return (
     <li className="job-item">

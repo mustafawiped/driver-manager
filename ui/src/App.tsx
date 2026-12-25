@@ -61,7 +61,7 @@ import {
 import { isSourceEnabled, sourceName } from "./lib/sources";
 import { updateSections } from "./lib/updates";
 import { AssistantView, type SuggestionActions } from "./views/Assistant";
-import { DeviceDetail } from "./views/DeviceDetail";
+import { DeviceDetail, type DriverActions } from "./views/DeviceDetail";
 import { Devices, type DevicesHandle } from "./views/Devices";
 import { History, type HistoryTab } from "./views/History";
 import { Progress } from "./views/Progress";
@@ -119,7 +119,7 @@ function searchRequest(scope: SearchScope): SearchRequest {
     : { devices: [scope.id], sources: null, searchDeeper: true, depth: "quick" };
 }
 
-/** `plan_install`, `plan_rollback` or `plan_delete_backup` for a confirmation's request. */
+/** The `plan_*` command for a confirmation's request. */
 function fetchPlan(spec: PlanSpec, dryRun: boolean): Promise<InstallPlan> {
   switch (spec.kind) {
     case "install":
@@ -128,6 +128,10 @@ function fetchPlan(spec: PlanSpec, dryRun: boolean): Promise<InstallPlan> {
       return api.planRollback({ historyId: spec.historyId, dryRun });
     case "deleteBackup":
       return api.planDeleteBackup(spec.historyId);
+    case "remove":
+      return api.planRemove({ device: spec.device, dryRun });
+    case "reinstall":
+      return api.planReinstall({ device: spec.device, dryRun });
   }
 }
 
@@ -864,6 +868,18 @@ export function App() {
     [installHidden, shownView, picked, installBlocked, openConfirm],
   );
 
+  const driverActions = useMemo<DriverActions | null>(
+    () =>
+      installHidden
+        ? null
+        : {
+            blocked: installBlocked,
+            onRemove: (device: DeviceId) => openConfirm({ kind: "remove", device }),
+            onReinstall: (device: DeviceId) => openConfirm({ kind: "reinstall", device }),
+          },
+    [installHidden, installBlocked, openConfirm],
+  );
+
   const historyActions = useMemo<HistoryEntryActions>(
     () => ({
       blocked: historyBlocked,
@@ -1110,6 +1126,7 @@ export function App() {
         allowlist={allowlist.state === "ready" ? allowlist.value : []}
         onOpenLink={openLink}
         candidateActions={candidateActions}
+        driverActions={driverActions}
         historyActions={historyActions}
         onShowHistory={() => showHistory("changes")}
         onAskAssistant={

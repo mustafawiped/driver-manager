@@ -12,9 +12,9 @@ use dm_core::{
     history::HistoryEntry,
     ids::{DeviceId, HistoryId, JobId, LinkId},
     ipc::{
-        AllowedHost, DeviceDetail, HistoryQuery, HostPurpose, InventorySnapshot, LogQuery,
-        LogRecord, PlanRequest, RestoreStatus, RollbackRequest, ScanOptions, SearchEvent,
-        SearchRequest, SearchSummary,
+        AllowedHost, DeviceDetail, DeviceDriverRequest, HistoryQuery, HostPurpose,
+        InventorySnapshot, LogQuery, LogRecord, PlanRequest, RestoreStatus, RollbackRequest,
+        ScanOptions, SearchEvent, SearchRequest, SearchSummary,
     },
     job::{JobEvent, JobSummary},
     lang::Language,
@@ -265,6 +265,35 @@ pub async fn plan_delete_backup(
     state
         .jobs
         .plan_delete_backup(state.world(&snapshot), history_id)
+        .await
+}
+
+/// `plan_remove`: the plan that removes the driver a device uses (12.7). Changes nothing.
+#[tauri::command]
+pub async fn plan_remove(
+    state: State<'_, AppState>,
+    request: DeviceDriverRequest,
+) -> Result<InstallPlan, AppError> {
+    state.ensure_no_job()?;
+    let snapshot = state.plan_snapshot();
+    state
+        .jobs
+        .plan_remove(state.world(&snapshot), request)
+        .await
+}
+
+/// `plan_reinstall`: the plan that installs a device's own driver again (12.7). Changes
+/// nothing.
+#[tauri::command]
+pub async fn plan_reinstall(
+    state: State<'_, AppState>,
+    request: DeviceDriverRequest,
+) -> Result<InstallPlan, AppError> {
+    state.ensure_no_job()?;
+    let snapshot = state.plan_snapshot();
+    state
+        .jobs
+        .plan_reinstall(state.world(&snapshot), request)
         .await
 }
 

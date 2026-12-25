@@ -17,6 +17,9 @@ export const job = {
     installing: "Installing",
     finalizing: "Finishing",
   },
+  // "installing", for a removal and a reinstall.
+  stageRemoving: "Removing",
+  stageReinstalling: "Reinstalling",
   stageNoteElevation:
     "Windows asks whether the app's helper program may make changes. The helper program then shows the changes in its own window. Nothing changes until you confirm there too.",
   stageNoteStaging: "Next comes the helper program's own confirmation. If you cancel there, nothing changes.",
@@ -30,6 +33,8 @@ export const job = {
   outcomeBackupDeleted: "Backup deleted",
   outcomeInstalled: "Installed",
   outcomeRolledBack: "Rolled back",
+  outcomeRemoved: "Removed",
+  outcomeReinstalled: "Reinstalled",
   outcomeCheckPassed: "Check passed",
   outcomeCheckedNoUpdate: "Checked: not an update",
   outcomeBlocked: "Blocked",
@@ -50,6 +55,10 @@ export const job = {
   titleRollbackEnded: "Rollback finished",
   titleDeletingBackup: "Deleting the backup",
   titleDeleteEnded: "Backup deletion finished",
+  titleRemoving: "Removing the driver",
+  titleRemoveEnded: "Removal finished",
+  titleReinstalling: "Reinstalling the driver",
+  titleReinstallEnded: "Reinstall finished",
 
   // The ending.
   stopped: "The job stopped.",

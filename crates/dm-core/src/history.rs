@@ -18,6 +18,12 @@ pub enum HistoryAction {
     VendorInstall,
     /// The user deleted the backup of the entry in `reverts`.
     BackupDeleted,
+    /// The helper removed the driver package the device used (`from`). `to` is the driver
+    /// Windows chose instead, `None` without one. One entry per device that was on the
+    /// package.
+    Remove,
+    /// The helper installed the device's own driver again: `from` and `to` are the same.
+    Reinstall,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

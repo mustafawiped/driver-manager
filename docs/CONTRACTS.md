@@ -1634,6 +1634,13 @@ pub enum RiskFlag {
     /// chip vendor, so it is probably made for another maker's computers (D22, R9). The
     /// signal is [unverified] (V-40): Company can also be a board partner.
     MadeForOtherMaker,
+    /// Removing the driver leaves a device without one: Windows has no other match for it.
+    NoOtherDriver,
+    /// Removing the driver may stop a keyboard, mouse or touchpad, or the USB or Bluetooth
+    /// controller one is connected through.
+    MayLoseInput,
+    /// Removing the driver may leave the PC without the network it needs to get one again.
+    MayLoseNetwork,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
@@ -1645,6 +1652,11 @@ pub enum PlanItemKind {
     /// Delete the exported backup of the history entry in `history_id`. No driver changes:
     /// `to` shows the backed-up driver, and `install_method` is `InfPackage`.
     DeleteBackup,
+    /// Remove the driver package the device uses. `to` is the driver Windows is expected to
+    /// choose next; all its fields are empty when there is none.
+    Remove,
+    /// Install the driver the device already uses once more: `to` equals `from`.
+    Reinstall,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -1924,6 +1936,12 @@ pub enum HistoryAction {
     VendorInstall,
     /// The user deleted the backup of the entry in `reverts`.
     BackupDeleted,
+    /// The helper removed the driver package the device used (`from`). `to` is the driver
+    /// Windows chose instead, `None` without one. One entry per device that was on the
+    /// package.
+    Remove,
+    /// The helper installed the device's own driver again: `from` and `to` are the same.
+    Reinstall,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -3180,6 +3198,21 @@ pub trait DriverInstaller: Send + Sync {
     /// it are switched to their next-best driver first. Called only for a package the job
     /// added (`HistoryEntry::package_added_by_job`).
     fn delete_package(&self, published_inf: &str, uninstall: bool) -> Result<(), InstallError>;
+
+    /// Removes a package the user chose to remove (`HelperItem::Remove`), whoever installed
+    /// it. The helper has exported it before. Returns whether Windows needs a restart.
+    fn remove_package(&self, published_inf: &str) -> Result<bool, InstallError>;
+
+    /// Installs the driver of `%windir%\INF\<inf_name>` with exactly this version and date on
+    /// `device` alone, though the device uses it already. Returns whether Windows needs a
+    /// restart.
+    fn reinstall(
+        &self,
+        device: &DeviceId,
+        inf_name: &str,
+        version: DriverVersion,
+        date: DriverDate,
+    ) -> Result<bool, InstallError>;
 }
 
 /// Starts the elevated helper for one job and runs the pipe exchange (section 17).
@@ -3467,6 +3500,15 @@ pub struct RollbackRequest {
     pub dry_run: bool,
 }
 
+/// `plan_remove` and `plan_reinstall`: the change applies to the driver `device` uses now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct DeviceDriverRequest {
+    pub device: DeviceId,
+    pub dry_run: bool,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -3557,8 +3599,9 @@ treats every field as untrusted input and checks IDs and paths first
 (ARCHITECTURE.md 4.3). Then:
 
 - It reads `UpdatePolicy` from the registry itself at job start; nothing in the
-  job sets policy. On a managed PC every `Install` and `VendorInstall` item ends
-  `Blocked(ManagedByPolicy)`. `Rollback` and `DeleteBackup` items still run.
+  job sets policy. On a managed PC every `Install`, `VendorInstall`, `Remove` and
+  `Reinstall` item ends `Blocked(ManagedByPolicy)`. `Rollback` and `DeleteBackup`
+  items still run.
 - For an `Install` item it copies the package files into its own admin-only
   directory and runs ARCHITECTURE.md 11.2 steps 6 to 10 again on the copy.
   Steps 1 to 5 need the downloaded container and run only in the app.
@@ -3579,7 +3622,8 @@ use crate::{
     version::{DriverDate, DriverVersion},
 };
 
-pub const HELPER_PROTOCOL_VERSION: u32 = 1;
+/// 2: `HelperJob::language`. 3: `HelperItem::Remove` and `HelperItem::Reinstall`.
+pub const HELPER_PROTOCOL_VERSION: u32 = 3;
 
 /// Largest pipe message either side accepts: 16 MiB. The app checks the serialized job
 /// against it before it launches the helper.
@@ -3696,6 +3740,28 @@ pub struct DeleteBackupOrder {
     pub history_id: HistoryId,
 }
 
+/// Removes the driver package a device uses (ARCHITECTURE.md 12.7). The INF and the set are
+/// only compared: the helper reads both itself and ends the item `Blocked(PlanChanged)` when
+/// they differ.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoveOrder {
+    pub device: DeviceId,
+    pub inf_name: String,
+    pub also_affected: Vec<DeviceId>,
+    /// Risk flags the user acknowledged; every risk the helper finds must be here.
+    pub acknowledged_risks: Vec<RiskFlag>,
+}
+
+/// Installs the driver a device already uses once more, on this device only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReinstallOrder {
+    pub device: DeviceId,
+    pub inf_name: String,
+    pub acknowledged_risks: Vec<RiskFlag>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase")]
 pub enum HelperItem {
@@ -3703,6 +3769,8 @@ pub enum HelperItem {
     Rollback(RollbackOrder),
     VendorInstall(VendorInstallOrder),
     DeleteBackup(DeleteBackupOrder),
+    Remove(RemoveOrder),
+    Reinstall(ReinstallOrder),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -3761,6 +3829,8 @@ in JS (Tauri converts them).
 | `plan_install` | `request: PlanRequest` | `InstallPlan` | none; also the dry-run preview | 4 |
 | `plan_rollback` | `request: RollbackRequest` | `InstallPlan` | none | 4 |
 | `plan_delete_backup` | `history_id: HistoryId` | `InstallPlan` | none; `execute_plan` runs the plan, and the helper deletes the backup | 5 |
+| `plan_remove` | `request: DeviceDriverRequest` | `InstallPlan` | none; ARCHITECTURE.md 12.7 | after 5 |
+| `plan_reinstall` | `request: DeviceDriverRequest` | `InstallPlan` | none; ARCHITECTURE.md 12.7 | after 5 |
 | `execute_plan` | `confirmation: Confirmation`, `on_event: Channel<JobEvent>` | `JobSummary` | downloads; then, unless dry run, one UAC prompt and system changes | 4 |
 | `cancel_job` | `job_id: JobId` | `()` | stops before the next irreversible step | 4 |
 | `list_history` | `query: HistoryQuery` | `Vec<HistoryEntry>` | none | 4 |
@@ -3823,6 +3893,8 @@ Rust signatures (the bodies land in the phases above):
 #[tauri::command] pub async fn plan_install(state: State<'_, AppState>, request: PlanRequest) -> Result<InstallPlan, AppError>;
 #[tauri::command] pub async fn plan_rollback(state: State<'_, AppState>, request: RollbackRequest) -> Result<InstallPlan, AppError>;
 #[tauri::command] pub async fn plan_delete_backup(state: State<'_, AppState>, history_id: HistoryId) -> Result<InstallPlan, AppError>;
+#[tauri::command] pub async fn plan_remove(state: State<'_, AppState>, request: DeviceDriverRequest) -> Result<InstallPlan, AppError>;
+#[tauri::command] pub async fn plan_reinstall(state: State<'_, AppState>, request: DeviceDriverRequest) -> Result<InstallPlan, AppError>;
 #[tauri::command] pub async fn execute_plan(state: State<'_, AppState>, confirmation: Confirmation, on_event: Channel<JobEvent>) -> Result<JobSummary, AppError>;
 #[tauri::command] pub async fn cancel_job(state: State<'_, AppState>, job_id: JobId) -> Result<(), AppError>;
 #[tauri::command] pub async fn list_history(state: State<'_, AppState>, query: HistoryQuery) -> Result<Vec<HistoryEntry>, AppError>;
@@ -3852,6 +3924,8 @@ tauri::Builder::default()
         commands::plan_install,
         commands::plan_rollback,
         commands::plan_delete_backup,
+        commands::plan_remove,
+        commands::plan_reinstall,
         commands::execute_plan,
         commands::cancel_job,
         commands::list_history,
@@ -3947,6 +4021,8 @@ export const api = {
   planInstall: (request: PlanRequest) => invoke<InstallPlan>("plan_install", { request }),
   planRollback: (request: RollbackRequest) => invoke<InstallPlan>("plan_rollback", { request }),
   planDeleteBackup: (historyId: HistoryId) => invoke<InstallPlan>("plan_delete_backup", { historyId }),
+  planRemove: (request: DeviceDriverRequest) => invoke<InstallPlan>("plan_remove", { request }),
+  planReinstall: (request: DeviceDriverRequest) => invoke<InstallPlan>("plan_reinstall", { request }),
   executePlan: (confirmation: Confirmation, onEvent: (e: JobEvent) => void) =>
     invoke<JobSummary>("execute_plan", { confirmation, onEvent: channel(onEvent) }),
   cancelJob: (jobId: JobId) => invoke<void>("cancel_job", { jobId }),

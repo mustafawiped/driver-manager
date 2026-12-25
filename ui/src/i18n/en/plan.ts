@@ -20,6 +20,12 @@ export const plan = {
       "Found only in the Microsoft Update Catalog. Windows Update does not offer it to this PC, and Catalog packages may be meant for other makers' PCs.",
     replacesOemDriver: "A chip maker's generic driver replaces the driver your PC's maker provides.",
     madeForOtherMaker: "The Catalog names a company that is neither your PC's maker nor the chip's maker.",
+    noOtherDriver:
+      "Windows has no other matching driver for at least one device. That device does not work until a new driver is installed or this change is rolled back from History.",
+    mayLoseInput:
+      "Your keyboard, mouse or touchpad may depend on this device. If they stop working, you need another input device to roll the change back.",
+    mayLoseNetwork:
+      "If the driver that takes over does not work, you lose the internet connection and cannot download a new driver. Rolling back from the backup needs no internet.",
   },
 
   // Restore point.
@@ -53,9 +59,15 @@ export const plan = {
   kindInstall: "Install",
   kindRollback: "Rollback",
   kindDeleteBackup: "Backup deletion",
+  kindRemove: "Removal",
+  kindReinstall: "Reinstall",
 
   // The dialog's title.
   titleCheckRollback: "Check the rollback",
+  titleCheckRemove: "Check the removal",
+  titleCheckReinstall: "Check the reinstall",
+  titleRemove: "Remove the driver",
+  titleReinstall: "Reinstall the driver",
   titleCheck: (n: number) => `Check ${count(n, "driver")}`,
   titleInstall: (n: number) => `Install ${count(n, "driver")}`,
   titleRollback: (n: number) => `Roll back ${count(n, "driver")}`,
@@ -73,11 +85,15 @@ export const plan = {
   confirmRollback: "Roll back",
   confirmDeleteBackup: "Delete backup",
   confirmDeleteBackups: "Delete backups",
+  confirmRemove: "Remove",
+  confirmReinstall: "Reinstall",
   confirmContinue: "Continue",
 
   // The sentence under the title.
   leadDryRun:
     "The app downloads and verifies each package and asks Windows how it ranks it. Nothing changes on this PC and Windows asks for no permission.",
+  leadDryRunShow:
+    "The app only shows what would change. Nothing changes on this PC and Windows asks for no permission.",
   leadNothingYet: "Nothing has changed yet.",
   leadReview: "Review the changes below.",
   leadElevation:
@@ -87,6 +103,11 @@ export const plan = {
   methodExtracted: "The vendor's package is first opened with the vendor's own extractor.",
   methodVendorInstaller: "The vendor's installer runs visibly, with its own windows.",
   methodLocal: "From a copy already on this PC.",
+
+  // What to know before a removal or a reinstall.
+  removeNote:
+    "The driver is backed up first, and you can go back to it from History. Windows Update may later install this driver again by itself.",
+  reinstallNote: "The version stays the same and nothing is downloaded. The device may stop working for a moment.",
 
   // An item's device lists.
   devicesFor: "For",
@@ -103,7 +124,7 @@ export const plan = {
   lockedNote: "This candidate's package must be checked before it can be installed, so it runs as a dry run.",
   planError: (message: string) => `The app could not create a plan. ${message}`,
   nothingToChange: "There is nothing to change.",
-  wouldInvolve: "What a real install would involve",
+  wouldInvolve: "What the real change would involve",
   tickEach: "Tick each one before you continue",
   restoreSection: "Restore point",
   consentRequired: "Required to continue. The helper program's own window shows this choice again.",
@@ -116,4 +137,8 @@ export const plan = {
   noDriverInstalled: "No driver installed",
   returnsTo: "Goes back to",
   installs: "Installs",
+  removes: "Removes",
+  replacedBy: "Takes over",
+  noOtherDriver: "No other matching driver",
+  sameDriver: "Reinstalls",
 } as const;

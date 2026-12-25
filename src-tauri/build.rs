@@ -1,6 +1,6 @@
 // Deny by default (ARCHITECTURE.md 14.2): only the commands listed here get
 // `allow-<command>` permissions, and `capabilities/main.json` grants them to the main
-// window. All 21 commands of CONTRACTS.md section 18, and the 6 assistant commands (D45).
+// window. All 23 commands of CONTRACTS.md section 18, and the 6 assistant commands (D45).
 fn main() {
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
@@ -13,6 +13,8 @@ fn main() {
             "plan_install",
             "plan_rollback",
             "plan_delete_backup",
+            "plan_remove",
+            "plan_reinstall",
             "execute_plan",
             "cancel_job",
             "list_history",

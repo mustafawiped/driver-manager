@@ -181,6 +181,20 @@ fn check_devices<'a>(
     Ok(n)
 }
 
+/// A bare INF file name, as Windows reports a device's driver. Only compared with the
+/// helper's own read, but refused early when it could be anything else.
+fn check_inf_name(name: &str) -> Result<(), String> {
+    let rel = relative_path(name)?;
+    if rel.components().count() != 1
+        || !rel
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("inf"))
+    {
+        return Err("an order's INF name is not a bare .inf file name".into());
+    }
+    Ok(())
+}
+
 fn check_item(item: &HelperItem) -> Result<(), String> {
     match item {
         HelperItem::Install(o) => {
@@ -240,6 +254,14 @@ fn check_item(item: &HelperItem) -> Result<(), String> {
                 return Err("a history ID is not a lowercase UUID v4".into());
             }
         }
+        HelperItem::Remove(o) => {
+            check_inf_name(&o.inf_name)?;
+            check_devices(std::iter::once(&o.device).chain(&o.also_affected))?;
+        }
+        HelperItem::Reinstall(o) => {
+            check_inf_name(&o.inf_name)?;
+            check_devices(std::iter::once(&o.device))?;
+        }
     }
     Ok(())
 }
@@ -247,7 +269,9 @@ fn check_item(item: &HelperItem) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use dm_core::{
-        helper_proto::{DeleteBackupOrder, FileDigest, InstallOrder, RollbackOrder},
+        helper_proto::{
+            DeleteBackupOrder, FileDigest, InstallOrder, ReinstallOrder, RemoveOrder, RollbackOrder,
+        },
         ids::{CandidateId, DeviceId, HistoryId, JobId, SourceId},
         version::{DriverDate, DriverVersion},
     };
@@ -458,5 +482,28 @@ mod tests {
             history_id: HistoryId("x".into()),
         });
         assert!(check_job(&job(vec![bad_history])).is_err());
+        for (name, ok) in [
+            ("oem3.inf", true),
+            ("machine.inf", true),
+            (r"x\oem3.inf", false),
+            (r"..\oem3.inf", false),
+            ("oem3.sys", false),
+            ("", false),
+        ] {
+            let device = DeviceId("ROOT\\X\\0000".into());
+            let remove = HelperItem::Remove(RemoveOrder {
+                device: device.clone(),
+                inf_name: name.into(),
+                also_affected: vec![],
+                acknowledged_risks: vec![],
+            });
+            let reinstall = HelperItem::Reinstall(ReinstallOrder {
+                device,
+                inf_name: name.into(),
+                acknowledged_risks: vec![],
+            });
+            assert_eq!(check_job(&job(vec![remove])).is_ok(), ok, "{name:?}");
+            assert_eq!(check_job(&job(vec![reinstall])).is_ok(), ok, "{name:?}");
+        }
     }
 }

@@ -205,6 +205,17 @@ pub struct StoreDriver {
     pub signature: Option<SignatureInfo>,
 }
 
+/// Pure. What Windows would choose from `list` (best first) without the package `removed`:
+/// `None` when no other usable driver matches.
+pub fn next_best<'a>(list: &'a [StoreDriver], removed: &str) -> Option<&'a StoreDriver> {
+    list.iter().find(|d| {
+        !d.excluded
+            && d.inf_path
+                .file_name()
+                .is_some_and(|n| !n.to_string_lossy().eq_ignore_ascii_case(removed))
+    })
+}
+
 /// The Driver Store as a source: what Windows itself would choose from the packages
 /// already on this PC (D24, ARCHITECTURE.md 9.12).
 pub trait DriverStoreSearch: Send + Sync {
@@ -293,6 +304,23 @@ pub trait DriverInstaller: Send + Sync {
     /// it are switched to their next-best driver first. Called only for a package the job
     /// added (`HistoryEntry::package_added_by_job`).
     fn delete_package(&self, published_inf: &str, uninstall: bool) -> Result<(), InstallError>;
+
+    /// Removes a package the user chose to remove (`HelperItem::Remove`), whoever installed
+    /// it: every device on it moves to its next-best driver. The helper has exported it
+    /// before. Returns whether Windows needs a restart to finish; the helper reads which
+    /// devices moved itself.
+    fn remove_package(&self, published_inf: &str) -> Result<bool, InstallError>;
+
+    /// Installs the driver of `%windir%\INF\<inf_name>` with exactly this version and date on
+    /// `device` alone, though the device uses it already. `inf_name` may be an in-box INF.
+    /// Returns whether Windows needs a restart to finish.
+    fn reinstall(
+        &self,
+        device: &DeviceId,
+        inf_name: &str,
+        version: DriverVersion,
+        date: DriverDate,
+    ) -> Result<bool, InstallError>;
 }
 
 /// Starts the elevated helper for one job and runs the pipe exchange (section 17).

@@ -74,6 +74,21 @@ pub enum ItemSummary {
         /// When the entry whose backup is deleted was written.
         entry_at: String,
     },
+    Remove {
+        device: String,
+        /// The driver that goes (provider, version, date), as the helper read it.
+        driver: String,
+        /// Other present devices on the package, as the helper read them.
+        also_affected: Vec<String>,
+        /// The risks the helper found itself.
+        risks: Vec<RiskFlag>,
+    },
+    Reinstall {
+        device: String,
+        driver: String,
+        /// The risks the helper found itself.
+        risks: Vec<RiskFlag>,
+    },
 }
 
 /// What the dialog says about the restore point.
@@ -136,6 +151,18 @@ fn risk_text(r: RiskFlag) -> &'static str {
         RiskFlag::MadeForOtherMaker => ts!(
             tr: "büyük olasılıkla başka bir üreticinin bilgisayarları için yapılmış",
             en: "most likely made for another maker's PCs",
+        ),
+        RiskFlag::NoOtherDriver => ts!(
+            tr: "Windows'ta başka uygun sürücü yok: bir cihaz çalışmayı bırakır",
+            en: "Windows has no other matching driver: a device stops working",
+        ),
+        RiskFlag::MayLoseInput => ts!(
+            tr: "klavye, fare ya da dokunmatik yüzey çalışmayabilir",
+            en: "the keyboard, mouse or touchpad may stop working",
+        ),
+        RiskFlag::MayLoseNetwork => ts!(
+            tr: "ağ bağlantısı gidebilir ve yeni bir sürücü indirilemeyebilir",
+            en: "the network may be lost, and with it the way to download a driver",
         ),
     }
 }
@@ -211,6 +238,7 @@ fn plural(n: usize) -> &'static str {
 pub fn build(items: &[ItemSummary], restore: RestoreLine) -> DialogText {
     let mut details = String::new();
     let (mut installs, mut rollbacks, mut deletes) = (0, 0, 0);
+    let (mut removals, mut reinstalls) = (0, 0);
     for (i, item) in items.iter().enumerate() {
         if i > 0 {
             details.push_str("\n\n");
@@ -275,6 +303,38 @@ pub fn build(items: &[ItemSummary], restore: RestoreLine) -> DialogText {
                     en: "Delete the driver backup: {device} (backup date: {entry_at}). After this, going back to this driver is not possible.",
                 ));
             }
+            ItemSummary::Remove {
+                device,
+                driver,
+                also_affected,
+                risks,
+            } => {
+                removals += 1;
+                details.push_str(&t!(
+                    tr: "Sürücüyü kaldır: {device}. Kaldırılacak sürücü: {driver}. Önce yedeği alınır.",
+                    en: "Remove the driver: {device}. Driver that is removed: {driver}. It is backed up first.",
+                ));
+                if !also_affected.is_empty() {
+                    let others = also_affected.join(", ");
+                    details.push_str(&t!(
+                        tr: "\n    Bu cihazlar da aynı sürücüyü kaybeder: {others}",
+                        en: "\n    These devices lose the same driver too: {others}",
+                    ));
+                }
+                push_risks(&mut details, risks);
+            }
+            ItemSummary::Reinstall {
+                device,
+                driver,
+                risks,
+            } => {
+                reinstalls += 1;
+                details.push_str(&t!(
+                    tr: "Sürücüyü yeniden yükle: {device}. Aynı sürücü: {driver}",
+                    en: "Reinstall the driver: {device}. The same driver: {driver}",
+                ));
+                push_risks(&mut details, risks);
+            }
         }
     }
     let mut parts = Vec::new();
@@ -289,6 +349,14 @@ pub fn build(items: &[ItemSummary], restore: RestoreLine) -> DialogText {
     if deletes > 0 {
         let s = plural(deletes);
         parts.push(t!(tr: "{deletes} yedek silme", en: "{deletes} backup deletion{s}"));
+    }
+    if removals > 0 {
+        let s = plural(removals);
+        parts.push(t!(tr: "{removals} sürücü kaldırma", en: "{removals} driver removal{s}"));
+    }
+    if reinstalls > 0 {
+        let s = plural(reinstalls);
+        parts.push(t!(tr: "{reinstalls} yeniden yükleme", en: "{reinstalls} reinstall{s}"));
     }
     let restore_text = match restore {
         RestoreLine::NotNeeded => ts!(
@@ -322,6 +390,10 @@ pub fn build(items: &[ItemSummary], restore: RestoreLine) -> DialogText {
         details,
         confirm_label: if installs > 0 || rollbacks > 0 {
             ts!(tr: "Sürücüleri değiştir", en: "Change drivers")
+        } else if removals > 0 {
+            ts!(tr: "Sürücüyü kaldır", en: "Remove driver")
+        } else if reinstalls > 0 {
+            ts!(tr: "Yeniden yükle", en: "Reinstall")
         } else {
             ts!(tr: "Yedekleri sil", en: "Delete backups")
         }
@@ -402,6 +474,42 @@ mod tests {
         );
         assert!(delete.content.contains("geri yükleme noktası oluşturulmaz"));
         assert_eq!(delete.confirm_label, "Yedekleri sil");
+    }
+
+    #[test]
+    fn removals_and_reinstalls_name_the_driver() {
+        let restore = RestoreLine::WillTry {
+            proceed_without: false,
+        };
+        let remove = build(
+            &[ItemSummary::Remove {
+                device: "GPU".into(),
+                driver: "Contoso 30.0.0.1".into(),
+                also_affected: vec!["HDMI Audio".into()],
+                risks: vec![RiskFlag::NoOtherDriver],
+            }],
+            restore,
+        );
+        assert!(remove.instruction.contains("1 sürücü kaldırma"));
+        assert!(
+            remove
+                .details
+                .contains("Kaldırılacak sürücü: Contoso 30.0.0.1")
+        );
+        assert!(remove.details.contains("HDMI Audio"));
+        assert!(remove.details.contains("çalışmayı bırakır"));
+        assert_eq!(remove.confirm_label, "Sürücüyü kaldır");
+
+        let reinstall = build(
+            &[ItemSummary::Reinstall {
+                device: "GPU".into(),
+                driver: "Contoso 30.0.0.1".into(),
+                risks: vec![],
+            }],
+            restore,
+        );
+        assert!(reinstall.details.contains("Aynı sürücü: Contoso 30.0.0.1"));
+        assert_eq!(reinstall.confirm_label, "Yeniden yükle");
     }
 
     #[test]

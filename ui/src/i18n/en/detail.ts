@@ -26,6 +26,15 @@ export const detail = {
   rank: "Driver rank",
   noRank: "Windows reported no rank for this driver.",
 
+  removeDriver: "Remove driver",
+  removeTitle: "Plans the removal and shows it for your confirmation",
+  reinstallDriver: "Reinstall driver",
+  reinstallTitle: "Plans installing the same driver again and shows it for your confirmation",
+  refusedNotPresent: "The device is not connected, so its driver cannot be changed.",
+  refusedFirmware: "The app does not change firmware.",
+  refusedInbox: "This driver is part of Windows, so it cannot be removed.",
+  refusedNoVersion: "Windows does not report this driver's version and date, so it cannot be reinstalled.",
+
   signatureType: "Type",
   signer: "Signer",
   issuer: "Issuer",

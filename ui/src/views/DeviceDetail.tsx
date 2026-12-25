@@ -1,5 +1,5 @@
-import { BotMessageSquare, CircleExclamationPoint, ExternalLink, History as HistoryIcon, Info } from "lucide-react";
-import { useEffect, useId, useRef } from "react";
+import { BotMessageSquare, CircleExclamationPoint, ExternalLink, History as HistoryIcon, Info, PackageMinus, RefreshCw } from "lucide-react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import type { AllowedHost } from "../bindings/AllowedHost";
 import type { AppError } from "../bindings/AppError";
 import type { DevNodeState } from "../bindings/DevNodeState";
@@ -27,12 +27,21 @@ import { StatusBadge } from "../components/StatusBadge";
 import { tr } from "../i18n";
 import { describeProblem, deviceConditions } from "../lib/conditions";
 import { categoryNote, deviceSubtitle, displayName, statusNote } from "../lib/devices";
+import { reinstallRefusal, removeRefusal } from "../lib/driverActions";
 import { formatDriverDate, formatHex32, formatTimestampDate, middleTruncate, yesNo } from "../lib/format";
 import { newestFirst } from "../lib/history";
 import type { Remote } from "../lib/remote";
 import { DRIVER_WARNING_META } from "../lib/search";
 import { isAllowedLink, linkHost } from "../lib/sources";
 import { driverOrigin, ekuName, statusLabel } from "../lib/status";
+
+/** Remove driver and Reinstall driver. Both open the confirmation; neither changes anything. */
+export interface DriverActions {
+  /** Why neither can run now (a job, scan or search runs); `null` when they can. */
+  blocked: string | null;
+  onRemove(device: DeviceId): void;
+  onReinstall(device: DeviceId): void;
+}
 
 interface DeviceDetailProps {
   /** The snapshot's row, or the fresher one from `get_device_detail` once it arrives. */
@@ -61,6 +70,8 @@ interface DeviceDetailProps {
   onOpenLink(link: VendorLink): void;
   /** Pick and Check on the candidates; `null` when the PC offers no installs. */
   candidateActions: CandidateActions | null;
+  /** Remove and Reinstall on the installed driver; `null` when the PC offers no installs. */
+  driverActions: DriverActions | null;
   /** Roll back and Delete backup on this device's history entries. */
   historyActions: HistoryEntryActions;
   onShowHistory(): void;
@@ -85,6 +96,7 @@ export function DeviceDetail({
   allowlist,
   onOpenLink,
   candidateActions,
+  driverActions,
   historyActions,
   onShowHistory,
   onAskAssistant,
@@ -189,7 +201,7 @@ export function DeviceDetail({
           <IdList title={tr.detail.compatibleIds} noun={tr.detail.compatibleIdNoun} ids={device.compatibleIds} matched={matched} />
         </Section>
 
-        <DriverSection driver={device.driver} device={device} warnings={view.driverWarnings} />
+        <DriverSection driver={device.driver} device={device} warnings={view.driverWarnings} actions={driverActions} />
         {view.links.length === 0 ? null : <LinksSection links={view.links} allowlist={allowlist} onOpen={onOpenLink} />}
         {detail.state === "ready" && detail.value.history.length > 0 ? (
           <DeviceHistory entries={detail.value.history} names={names} actions={historyActions} onShowHistory={onShowHistory} />
@@ -223,9 +235,47 @@ interface DriverSectionProps {
   driver: InstalledDriver | null;
   device: Device;
   warnings: DeviceView["driverWarnings"];
+  actions: DriverActions | null;
 }
 
-function DriverSection({ driver, device, warnings }: DriverSectionProps) {
+function DriverButtons({ device, actions }: { device: Device; actions: DriverActions }) {
+  const noRemove = removeRefusal(device);
+  const noReinstall = reinstallRefusal(device);
+  const button = (label: string, title: string, refusal: string | null, icon: ReactNode, run: (id: DeviceId) => void) => {
+    const why = refusal ?? actions.blocked;
+    return (
+      <button
+        type="button"
+        className="button"
+        aria-disabled={why !== null || undefined}
+        title={why ?? title}
+        onClick={() => {
+          if (why === null) run(device.id);
+        }}
+      >
+        {icon}
+        {label}
+      </button>
+    );
+  };
+  // What stays refused is written out: a title alone is easy to miss.
+  const notes = [noRemove, noReinstall].filter((n, i, all): n is string => n !== null && all.indexOf(n) === i);
+  return (
+    <div className="driver-actions">
+      <div className="driver-buttons">
+        {button(tr.detail.reinstallDriver, tr.detail.reinstallTitle, noReinstall, <RefreshCw />, actions.onReinstall)}
+        {button(tr.detail.removeDriver, tr.detail.removeTitle, noRemove, <PackageMinus />, actions.onRemove)}
+      </div>
+      {notes.map((n) => (
+        <p key={n} className="driver-note">
+          {n}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+function DriverSection({ driver, device, warnings, actions }: DriverSectionProps) {
   if (driver === null) {
     return (
       <Section title={tr.detail.driver}>
@@ -264,6 +314,7 @@ function DriverSection({ driver, device, warnings }: DriverSectionProps) {
           <TextOrNone value={driver.description} />
         </KeyValue>
       </KeyValueList>
+      {actions === null ? null : <DriverButtons device={device} actions={actions} />}
 
       <Subsection title={tr.detail.signature}>
         <SignatureDetails signature={driver.signature} />

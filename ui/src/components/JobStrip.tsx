@@ -1,6 +1,6 @@
 import { CircleCheck, CircleExclamationPoint, LoaderCircle, X } from "lucide-react";
 import { tr } from "../i18n";
-import { STAGE_TEXT, jobEnding, jobTitle, type JobRun } from "../lib/job";
+import { jobEnding, jobTitle, stageText, type JobRun } from "../lib/job";
 
 interface JobStripProps {
   job: JobRun;
@@ -17,7 +17,7 @@ export function JobStrip({ job, onShow, onDismiss }: JobStripProps) {
   const Icon = running ? LoaderCircle : job.phase === "failed" ? CircleExclamationPoint : CircleCheck;
   const done = job.items.filter((i) => i.outcome !== null).length;
   const detail = running
-    ? tr.job.stripDetail(job.current === null ? tr.job.stripWorking : STAGE_TEXT[job.current.stage], done, job.items.length)
+    ? tr.job.stripDetail(job.current === null ? tr.job.stripWorking : stageText(job.current.stage, job.plan.items[0]?.kind), done, job.items.length)
     : jobEnding(job);
   return (
     <section className={`search-strip${job.phase === "failed" ? " is-failed" : ""}`} aria-label={tr.job.stripLabel}>

@@ -25,9 +25,11 @@ use std::{
 };
 
 use dm_core::{
+    device::DeviceCategory,
     error::{AppError, ErrorCode, InstallError},
     helper_proto::{
-        DeleteBackupOrder, HelperItem, HelperJob, HelperResult, InstallOrder, RollbackOrder,
+        DeleteBackupOrder, HelperItem, HelperJob, HelperResult, InstallOrder, ReinstallOrder,
+        RemoveOrder, RollbackOrder,
     },
     history::{HistoryAction, HistoryEntry, RollbackAvailability},
     ids::{CandidateId, DeviceId, HistoryId},
@@ -38,11 +40,11 @@ use dm_core::{
     plan::{DriverSnapshot, RiskFlag},
     platform::{
         Budget, DriverInstaller, DriverStoreSearch, PackageVerifier, RankingOracle, RestorePoints,
-        RollbackMethod,
+        RollbackMethod, next_best,
     },
     rank::{DriverRank, SelectionKey, verdict},
     signature::SignatureKind,
-    version::DriverVersion,
+    version::{DriverDate, DriverVersion},
 };
 
 use crate::{
@@ -186,12 +188,6 @@ pub fn found_risks(
     affects_others: bool,
     signature: Option<SignatureKind>,
 ) -> Vec<RiskFlag> {
-    use dm_core::device::DeviceCategory;
-    let category = |f: &DeviceFacts| {
-        f.class
-            .as_deref()
-            .map_or(DeviceCategory::Other, DeviceCategory::from_class_name)
-    };
     let mut risks = Vec::new();
     if devices.iter().any(|f| f.is_boot_critical()) {
         risks.extend([RiskFlag::BootCritical, RiskFlag::RebootLikely]);
@@ -213,6 +209,33 @@ pub fn found_risks(
     }
     if signature == Some(SignatureKind::Attestation) {
         risks.push(RiskFlag::AttestationSigned);
+    }
+    risks
+}
+
+fn category(f: &DeviceFacts) -> DeviceCategory {
+    f.class
+        .as_deref()
+        .map_or(DeviceCategory::Other, DeviceCategory::from_class_name)
+}
+
+/// Pure (12.7). The risks of removing the package `devices` use, by the same rules as the
+/// app's plan: [`found_risks`], with the possible loss of the network instead of a short
+/// drop, a device Windows has no other driver for, and a device that carries input.
+pub fn removal_risks(devices: &[&DeviceFacts], no_other_driver: bool) -> Vec<RiskFlag> {
+    let mut risks = found_risks(devices, devices.len() > 1, None);
+    risks.retain(|r| *r != RiskFlag::NetworkDrop);
+    if no_other_driver {
+        risks.push(RiskFlag::NoOtherDriver);
+    }
+    if devices.iter().any(|f| category(f).carries_input()) {
+        risks.push(RiskFlag::MayLoseInput);
+    }
+    if devices
+        .iter()
+        .any(|f| category(f) == DeviceCategory::Network)
+    {
+        risks.push(RiskFlag::MayLoseNetwork);
     }
     risks
 }
@@ -551,10 +574,34 @@ struct PreparedDelete {
     dir: PathBuf,
 }
 
+struct PreparedRemove {
+    /// The published package, as the helper read it from the device.
+    inf: String,
+    /// The target first, then every other present device on the package. The snapshot is
+    /// taken before the removal: afterwards the INF's signature can no longer be read.
+    before: Vec<(DeviceId, DeviceFacts, DriverSnapshot)>,
+    /// Some device has no other matching driver, and the user agreed to that.
+    no_other_driver: bool,
+    /// The risks the helper found itself (D21).
+    risks: Vec<RiskFlag>,
+}
+
+struct PreparedReinstall {
+    device: DeviceId,
+    before: DeviceFacts,
+    inf: String,
+    version: DriverVersion,
+    date: DriverDate,
+    /// The risks the helper found itself (D21).
+    risks: Vec<RiskFlag>,
+}
+
 enum Prepared<'o> {
     Install(Box<PreparedInstall<'o>>),
     Rollback(PreparedRollback<'o>),
     Delete(PreparedDelete),
+    Remove(PreparedRemove),
+    Reinstall(PreparedReinstall),
 }
 
 /// The job's state while it runs.
@@ -883,11 +930,11 @@ impl Run<'_, '_> {
         };
         if !matches!(
             entry.action,
-            HistoryAction::Install | HistoryAction::VendorInstall
+            HistoryAction::Install | HistoryAction::VendorInstall | HistoryAction::Remove
         ) {
             return stop(blocked(
                 ErrorCode::InvalidInput,
-                ts!(tr: "Yalnızca kurulumlar geri alınabilir.", en: "Only installs can be rolled back."),
+                ts!(tr: "Yalnızca kurulumlar ve kaldırmalar geri alınabilir.", en: "Only installs and removals can be rolled back."),
             ));
         }
         if !same_id(&entry.device_id, &order.device) {
@@ -946,15 +993,8 @@ impl Run<'_, '_> {
                 )
                 .with_detail_outcome(e)
             })?;
-            let users: Vec<DeviceId> = present
-                .into_iter()
-                .filter(|(id, inf)| {
-                    same_inf(inf.as_deref(), &published) && !same_id(id, &order.device)
-                })
-                .map(|(id, _)| id)
-                .collect();
-            let same_set = users.len() == order.also_affected.len()
-                && users.iter().all(|u| contains(&order.also_affected, u));
+            let users = other_users(present, &published, &order.device);
+            let same_set = same_devices(&users, &order.also_affected);
             let facts: Vec<(DeviceId, DeviceFacts)> = users
                 .iter()
                 .filter_map(|u| system.device(u).map(|f| (u.clone(), f)))
@@ -1034,17 +1074,128 @@ impl Run<'_, '_> {
             Instant::now() + STORE_SEARCH,
         );
         match self.deps.store.compatible_drivers(id, &budget) {
-            Ok(list) => list.iter().any(|d| {
-                !d.excluded
-                    && d.inf_path
-                        .file_name()
-                        .is_some_and(|n| !n.to_string_lossy().eq_ignore_ascii_case(published))
-            }),
+            Ok(list) => next_best(&list, published).is_some(),
             Err(e) => {
                 tracing::warn!(device = %id.redacted(), error = %e, "driver store search failed");
                 false
             }
         }
+    }
+
+    /// The device of a `Remove` or `Reinstall`, checked against the plan: present, not
+    /// firmware, and still on the INF the plan showed. Returns its facts and that INF.
+    fn planned_driver(
+        &self,
+        device: &DeviceId,
+        planned_inf: &str,
+    ) -> Result<(DeviceFacts, String), Stop> {
+        let Some(now) = self.deps.system.device(device) else {
+            return stop(blocked(
+                ErrorCode::NotFound,
+                ts!(tr: "Cihaz artık bağlı değil.", en: "The device is no longer connected."),
+            ));
+        };
+        if category(&now) == DeviceCategory::Firmware {
+            return stop(blocked(
+                ErrorCode::NotSupported,
+                ts!(tr: "Driver Manager donanım yazılımını değiştirmez.", en: "Driver Manager does not change firmware."),
+            ));
+        }
+        match now.inf_name.clone() {
+            Some(inf) if inf.eq_ignore_ascii_case(planned_inf) => Ok((now, inf)),
+            other => stop(
+                blocked(
+                    ErrorCode::PlanChanged,
+                    ts!(tr: "Cihaz artık planda gösterilen sürücüyü kullanmıyor. Yeniden plan oluşturun.", en: "The device no longer uses the driver the plan showed. Create the plan again."),
+                )
+                .with_detail_outcome(format!("the device uses {other:?} now")),
+            ),
+        }
+    }
+
+    /// 12.7. Checks a removal against the helper's own reads: a third-party package, the
+    /// same devices on it as in the plan, and every risk acknowledged. A device Windows
+    /// needs to start must have another driver.
+    fn prepare_remove(&mut self, order: &RemoveOrder) -> Result<PreparedRemove, Stop> {
+        let system = self.deps.system;
+        let (now, inf) = self.planned_driver(&order.device, &order.inf_name)?;
+        if !dm_core::device::is_third_party_inf(&inf) {
+            return stop(blocked(
+                ErrorCode::NotSupported,
+                ts!(tr: "Bu sürücü Windows'un bir parçası ve kaldırılamaz.", en: "This driver is part of Windows and cannot be removed."),
+            ));
+        }
+        let present = system.present_devices().map_err(|e| {
+            failed(
+                ErrorCode::Platform,
+                ts!(tr: "Cihazlar okunamadı.", en: "The devices could not be read."),
+            )
+            .with_detail_outcome(e)
+        })?;
+        let users = other_users(present, &inf, &order.device);
+        let mut before = vec![(order.device.clone(), now)];
+        for id in &users {
+            if let Some(facts) = system.device(id) {
+                before.push((id.clone(), facts));
+            }
+        }
+        if !same_devices(&users, &order.also_affected) || before.len() != users.len() + 1 {
+            return stop(blocked(
+                ErrorCode::PlanChanged,
+                ts!(tr: "Bu sürücüyü şu anda planda gösterilenlerden farklı cihazlar kullanıyor.", en: "Devices other than those the plan showed now use this driver."),
+            ));
+        }
+        let mut no_other_driver = false;
+        for (id, facts) in &before {
+            if self.has_other_driver(id, &inf) {
+                continue;
+            }
+            if facts.is_boot_critical() {
+                return stop(blocked(
+                    ErrorCode::NotSupported,
+                    ts!(tr: "Windows'un başlaması için gereken bir cihazın başka sürücüsü yok, bu yüzden sürücü kaldırılmadı.", en: "A device Windows needs to start has no other driver, so the driver was not removed."),
+                ));
+            }
+            no_other_driver = true;
+        }
+        let facts: Vec<&DeviceFacts> = before.iter().map(|(_, f)| f).collect();
+        let risks = removal_risks(&facts, no_other_driver);
+        check_acknowledged(&risks, &order.acknowledged_risks)?;
+        let signature = system.installed_signature(&inf);
+        Ok(PreparedRemove {
+            inf,
+            before: before
+                .into_iter()
+                .map(|(id, f)| {
+                    let snapshot = f.snapshot(signature);
+                    (id, f, snapshot)
+                })
+                .collect(),
+            no_other_driver,
+            risks,
+        })
+    }
+
+    /// 12.7. Checks a reinstall: the device still uses the planned driver, and Windows
+    /// reports the version and date its driver node is found by.
+    fn prepare_reinstall(&mut self, order: &ReinstallOrder) -> Result<PreparedReinstall, Stop> {
+        let (now, inf) = self.planned_driver(&order.device, &order.inf_name)?;
+        let (Some(version), Some(date)) = (now.version, now.date) else {
+            return stop(blocked(
+                ErrorCode::NotSupported,
+                ts!(tr: "Windows bu sürücünün sürümünü ve tarihini bildirmiyor, bu yüzden yeniden yüklenemez.", en: "Windows does not report this driver's version and date, so it cannot be reinstalled."),
+            ));
+        };
+        let risks = found_risks(&[&now], false, None);
+        check_acknowledged(&risks, &order.acknowledged_risks)?;
+        Ok(PreparedReinstall {
+            device: order.device.clone(),
+            before: now,
+            inf,
+            version,
+            date,
+            risks,
+        })
     }
 
     fn no_rollback(&self, entry: &HistoryEntry) -> ItemOutcome {
@@ -1466,6 +1617,221 @@ impl Run<'_, '_> {
         self.finish(index, outcome);
     }
 
+    /// 12.7. Exports the package once per device (each history entry owns its backup), then
+    /// removes it. The backups are deleted again only when Windows reported a failure, no
+    /// device moved and the package is still in the store.
+    fn run_remove(&mut self, index: usize, p: PreparedRemove) {
+        let installer = self.deps.installer;
+        let system = self.deps.system;
+        self.stage_event(index, JobStage::BackingUp);
+        let mut backups: Vec<(DeviceId, HistoryId, Option<PathBuf>)> = Vec::new();
+        let mut exported = None;
+        for (id, _, _) in &p.before {
+            let hid = HistoryId(system.new_uuid());
+            let target = self.deps.layout.backup(&hid.0);
+            let result = datadir::create_private_dir(self.deps.fs, &target).and_then(|()| {
+                installer
+                    .export_package(&p.inf, &target)
+                    .map_err(|e| e.to_string())
+            });
+            match result {
+                Ok(inf) => exported = Some(inf),
+                Err(e) => {
+                    self.remove_quietly(&target);
+                    self.remove_backups(&backups);
+                    return self.finish(
+                        index,
+                        failed(
+                            ErrorCode::InstallFailed,
+                            ts!(tr: "Sürücü yedeklenemedi, bu yüzden kaldırılmadı.", en: "The driver could not be backed up, so it was not removed."),
+                        )
+                        .with_detail_outcome(e),
+                    );
+                }
+            }
+            backups.push((id.clone(), hid, Some(target)));
+        }
+        // The last moment to stop: exporting a large package takes a while.
+        if self.cancelled() {
+            self.remove_backups(&backups);
+            return self.finish(index, ItemOutcome::Cancelled);
+        }
+
+        self.stage_event(index, JobStage::Installing);
+        let result = installer.remove_package(&p.inf);
+        self.stage_event(index, JobStage::Finalizing);
+        let after: Vec<Option<DeviceFacts>> = p
+            .before
+            .iter()
+            .map(|(id, _, _)| system.device(id))
+            .collect();
+        let still_on_it = |f: &Option<DeviceFacts>| {
+            f.as_ref()
+                .is_some_and(|f| same_inf(f.inf_name.as_deref(), &p.inf))
+        };
+        let staying = after.iter().filter(|f| still_on_it(f)).count();
+        if let Err(e) = &result
+            && staying == after.len()
+            && exported
+                .as_deref()
+                .is_some_and(|inf| system.package_in_store(inf))
+        {
+            let e = e.to_string();
+            self.remove_backups(&backups);
+            return self.finish(
+                index,
+                failed(
+                    ErrorCode::InstallFailed,
+                    ts!(tr: "Windows sürücüyü kaldıramadı. Hiçbir şey değişmedi.", en: "Windows could not remove the driver. Nothing changed."),
+                )
+                .with_detail_outcome(e),
+            );
+        }
+
+        // Something changed, or may have: backups stay and history is written.
+        let reboot_required = matches!(result, Ok(true));
+        let broken = p.before.iter().zip(&after).find_map(|((id, _, _), f)| {
+            let code = f
+                .as_ref()?
+                .problem
+                .filter(|c| FAILING_PROBLEMS.contains(c))?;
+            // Without another driver "no driver" is what the user agreed to.
+            (!(p.no_other_driver && NO_DRIVER_PROBLEMS.contains(&code)))
+                .then(|| format!("{} reports problem code {code}", id.redacted()))
+        });
+        let outcome = match &result {
+            Err(e) => failed(
+                ErrorCode::InstallFailed,
+                ts!(tr: "Windows sürücüyü kaldırmayı bitiremedi. Yedeği saklandı.", en: "Windows could not finish removing the driver. Its backup was kept."),
+            )
+            .with_detail_outcome(e.to_string()),
+            Ok(false) if staying > 0 => failed(
+                ErrorCode::InstallFailed,
+                ts!(tr: "Windows kaldırmayı tamamladığını bildirdi, ancak sürücü hâlâ kullanılıyor. Yedeği saklandı.", en: "Windows reported the removal as finished, but the driver is still in use. Its backup was kept."),
+            )
+            .with_detail_outcome(format!("{staying} device(s) still use {}", p.inf)),
+            // With a restart pending, a device may stay on the old driver until then.
+            Ok(false) if broken.is_some() => failed(
+                ErrorCode::InstallFailed,
+                ts!(tr: "Sürücü kaldırıldı, ancak bir cihaz Windows'un seçtiği sürücüyle çalışmıyor. Geçmiş bölümünden geri alın.", en: "The driver was removed, but a device does not work with the driver Windows chose. Roll it back from History."),
+            )
+            .with_detail_outcome(broken.unwrap_or_default()),
+            Ok(_) => {
+                let mut ids = p.before.iter().map(|(id, _, _)| id.clone());
+                ItemOutcome::Installed(InstallReport {
+                    published_inf: None,
+                    devices_updated: ids.next().into_iter().collect(),
+                    also_updated: ids.collect(),
+                    reboot_required,
+                })
+            }
+        };
+
+        let mut entries = Vec::new();
+        for (((id, facts, from), now), (_, hid, dir)) in p.before.iter().zip(&after).zip(&backups) {
+            let mut e = self.entry(
+                HistoryAction::Remove,
+                hid.clone(),
+                id,
+                facts.name.clone(),
+                &outcome,
+            );
+            e.from = Some(from.clone());
+            e.to = now
+                .as_ref()
+                .filter(|f| !same_inf(f.inf_name.as_deref(), &p.inf))
+                .and_then(|f| {
+                    let inf = f.inf_name.as_deref()?;
+                    Some(f.snapshot(system.installed_signature(inf)))
+                });
+            e.backup_dir = dir.as_ref().map(|d| d.display().to_string());
+            entries.push(e);
+        }
+        let outcome = match self.append_history(index, &entries) {
+            Ok(()) => outcome,
+            Err(e) => {
+                let kept: Vec<String> = backups
+                    .iter()
+                    .filter_map(|(_, _, b)| b.as_ref().map(|b| b.display().to_string()))
+                    .collect();
+                not_recorded(
+                    outcome,
+                    ts!(tr: "Sürücü kaldırıldı", en: "The driver was removed"),
+                    &e,
+                    &kept,
+                )
+            }
+        };
+        self.finish(index, outcome);
+    }
+
+    /// 12.7. Installs the device's own driver again. The package stays where it is, so
+    /// there is nothing to back up; history records the attempt either way.
+    fn run_reinstall(&mut self, index: usize, p: PreparedReinstall) {
+        let system = self.deps.system;
+        let signature = system.installed_signature(&p.inf);
+        self.stage_event(index, JobStage::Installing);
+        let result = self
+            .deps
+            .installer
+            .reinstall(&p.device, &p.inf, p.version, p.date);
+        self.stage_event(index, JobStage::Finalizing);
+        let after = system.device(&p.device);
+        let same_driver = after.as_ref().is_some_and(|f| {
+            same_inf(f.inf_name.as_deref(), &p.inf) && f.version == Some(p.version)
+        });
+        let broken = after
+            .as_ref()
+            .and_then(|f| f.problem)
+            .filter(|c| FAILING_PROBLEMS.contains(c));
+        let outcome = match result {
+            Err(e) => failed(
+                ErrorCode::InstallFailed,
+                ts!(tr: "Windows sürücüyü yeniden yükleyemedi.", en: "Windows could not reinstall the driver."),
+            )
+            .with_detail_outcome(e.to_string()),
+            Ok(false) if !same_driver => failed(
+                ErrorCode::InstallFailed,
+                ts!(tr: "Yeniden yüklemeden sonra cihaz aynı sürücüyü kullanmıyor.", en: "After the reinstall the device does not use the same driver."),
+            ),
+            Ok(false) if broken.is_some() => failed(
+                ErrorCode::InstallFailed,
+                ts!(tr: "Sürücü yeniden yüklendi, ancak cihaz hâlâ çalışmıyor.", en: "The driver was reinstalled, but the device still does not work."),
+            )
+            .with_detail_outcome(format!("problem code {}", broken.unwrap_or_default())),
+            Ok(reboot_required) => ItemOutcome::Installed(InstallReport {
+                published_inf: None,
+                devices_updated: vec![p.device.clone()],
+                also_updated: Vec::new(),
+                reboot_required,
+            }),
+        };
+        let mut e = self.entry(
+            HistoryAction::Reinstall,
+            HistoryId(system.new_uuid()),
+            &p.device,
+            p.before.name.clone(),
+            &outcome,
+        );
+        e.from = Some(p.before.snapshot(signature));
+        e.to = after
+            .filter(|f| f.inf_name.is_some())
+            .map(|f| f.snapshot(signature));
+        e.rollback = RollbackAvailability::Unavailable {
+            reason: ts!(tr: "Yeniden yükleme sürücünün sürümünü değiştirmez.", en: "A reinstall does not change the driver's version.").into(),
+        };
+        let outcome = match self.append_history(index, &[e]) {
+            Ok(()) => outcome,
+            Err(e) => not_recorded(
+                outcome,
+                ts!(tr: "Sürücü yeniden yüklendi", en: "The driver was reinstalled"),
+                &e,
+                &[],
+            ),
+        };
+        self.finish(index, outcome);
+    }
+
     fn run_delete(&mut self, index: usize, p: PreparedDelete) {
         self.stage_event(index, JobStage::Finalizing);
         let result = match self.deps.fs.facts(&p.dir) {
@@ -1545,6 +1911,23 @@ impl Run<'_, '_> {
     }
 }
 
+/// Every device in `present` on `inf` except `target`.
+fn other_users(
+    present: Vec<(DeviceId, Option<String>)>,
+    inf: &str,
+    target: &DeviceId,
+) -> Vec<DeviceId> {
+    present
+        .into_iter()
+        .filter(|(id, i)| same_inf(i.as_deref(), inf) && !same_id(id, target))
+        .map(|(id, _)| id)
+        .collect()
+}
+
+fn same_devices(a: &[DeviceId], b: &[DeviceId]) -> bool {
+    a.len() == b.len() && a.iter().all(|d| contains(b, d))
+}
+
 /// Adds a technical detail to a `Blocked` or `Failed` outcome.
 trait WithDetail {
     fn with_detail_outcome(self, detail: String) -> Self;
@@ -1617,7 +2000,7 @@ fn run_job_in_language(
     if managed {
         run.log(
             LogLevel::Info,
-            ts!(tr: "Bu bilgisayarın sürücü güncellemeleri ilkeyle yönetiliyor: kurulumlar engellendi.", en: "Driver updates on this PC are managed by policy: installs were blocked."),
+            ts!(tr: "Bu bilgisayarın sürücü güncellemeleri ilkeyle yönetiliyor: kurulumlar ve kaldırmalar engellendi.", en: "Driver updates on this PC are managed by policy: installs and removals were blocked."),
         );
     }
 
@@ -1628,10 +2011,17 @@ fn run_job_in_language(
             break;
         }
         let p = match item {
-            HelperItem::Install(_) | HelperItem::VendorInstall(_) if managed => stop(blocked(
-                ErrorCode::ManagedByPolicy,
-                ts!(tr: "Bu bilgisayardaki sürücü güncellemelerini kuruluşunuz yönetiyor.", en: "Your organization manages driver updates on this PC."),
-            )),
+            HelperItem::Install(_)
+            | HelperItem::VendorInstall(_)
+            | HelperItem::Remove(_)
+            | HelperItem::Reinstall(_)
+                if managed =>
+            {
+                stop(blocked(
+                    ErrorCode::ManagedByPolicy,
+                    ts!(tr: "Bu bilgisayardaki sürücü güncellemelerini kuruluşunuz yönetiyor.", en: "Your organization manages driver updates on this PC."),
+                ))
+            }
             HelperItem::Install(o) => run
                 .prepare_install(i, o)
                 .map(|p| Prepared::Install(Box::new(p))),
@@ -1641,6 +2031,8 @@ fn run_job_in_language(
             )),
             HelperItem::Rollback(o) => run.prepare_rollback(o).map(Prepared::Rollback),
             HelperItem::DeleteBackup(o) => run.prepare_delete(o).map(Prepared::Delete),
+            HelperItem::Remove(o) => run.prepare_remove(o).map(Prepared::Remove),
+            HelperItem::Reinstall(o) => run.prepare_reinstall(o).map(Prepared::Reinstall),
         };
         match p {
             Ok(p) => prepared.push((i, p)),
@@ -1802,6 +2194,8 @@ fn run_job_in_language(
             Prepared::Install(p) => run.run_install(i, *p),
             Prepared::Rollback(p) => run.run_rollback(i, p),
             Prepared::Delete(p) => run.run_delete(i, p),
+            Prepared::Remove(p) => run.run_remove(i, p),
+            Prepared::Reinstall(p) => run.run_reinstall(i, p),
         }
         changed_anything |= matches!(
             run.outcomes[i],
@@ -1845,6 +2239,20 @@ fn summary(p: &Prepared<'_>) -> ItemSummary {
         Prepared::Delete(p) => ItemSummary::DeleteBackup {
             device: p.entry.device_name.clone(),
             entry_at: p.entry.at.clone(),
+        },
+        Prepared::Remove(p) => ItemSummary::Remove {
+            device: p.before[0].1.name.clone(),
+            driver: snapshot_text(&p.before[0].2),
+            also_affected: p.before[1..]
+                .iter()
+                .map(|(_, f, _)| f.name.clone())
+                .collect(),
+            risks: p.risks.clone(),
+        },
+        Prepared::Reinstall(p) => ItemSummary::Reinstall {
+            device: p.before.name.clone(),
+            driver: snapshot_text(&p.before.snapshot(SignatureKind::Unknown)),
+            risks: p.risks.clone(),
         },
     }
 }

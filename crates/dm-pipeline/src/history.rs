@@ -50,7 +50,10 @@ fn took_effect(entry: &HistoryEntry) -> bool {
                 | ItemOutcome::Cancelled
                 | ItemOutcome::Skipped(_)
         ),
-        HistoryAction::Install | HistoryAction::VendorInstall => false,
+        HistoryAction::Install
+        | HistoryAction::VendorInstall
+        | HistoryAction::Remove
+        | HistoryAction::Reinstall => false,
     }
 }
 
@@ -145,9 +148,10 @@ pub fn select(mut entries: Vec<HistoryEntry>, query: &HistoryQuery) -> Vec<Histo
 
 /// D12: the history entry of the newest change this app made to `device`, when the device
 /// no longer uses the driver that change installed (Windows Update or the user replaced
-/// it since). `None` when the newest effective change was a rollback, when no change of
-/// ours took effect, or when the device still uses our driver. `entries` may be in any
-/// order; entries of other devices are ignored.
+/// it since). `None` when the newest effective change was a rollback or a removal, when no
+/// change of ours took effect, or when the device still uses our driver. A reinstall keeps
+/// the driver, so it does not count. `entries` may be in any order; entries of other devices
+/// are ignored.
 pub fn changed_since_install(device: &Device, entries: &[HistoryEntry]) -> Option<HistoryId> {
     let newest = entries
         .iter()
@@ -157,10 +161,20 @@ pub fn changed_since_install(device: &Device, entries: &[HistoryEntry]) -> Optio
                 matches!(e.outcome, ItemOutcome::Installed(_))
             }
             HistoryAction::Rollback => matches!(e.outcome, ItemOutcome::RolledBack(_)),
-            HistoryAction::BackupDeleted => false,
+            // Recorded only when the driver went, so a failed one counts too.
+            HistoryAction::Remove => {
+                matches!(
+                    e.outcome,
+                    ItemOutcome::Installed(_) | ItemOutcome::Failed(_)
+                )
+            }
+            HistoryAction::BackupDeleted | HistoryAction::Reinstall => false,
         })
         .max_by(|a, b| a.at.cmp(&b.at))?;
-    if newest.action == HistoryAction::Rollback {
+    if matches!(
+        newest.action,
+        HistoryAction::Rollback | HistoryAction::Remove
+    ) {
         return None;
     }
     let ours = newest
@@ -395,5 +409,19 @@ pub(crate) mod tests {
         failed.outcome = ItemOutcome::Cancelled;
         let other = entry("h4", HistoryAction::Install, r"PCI\OTHER\1");
         assert_eq!(changed_since_install(&device, &[failed, other, back]), None);
+
+        // So does a removal by us; a reinstall leaves the install as the newest change.
+        let mut removed = entry("h5", HistoryAction::Remove, r"PCI\VEN_10EC&DEV_8168\1");
+        removed.at = "2026-12-14T11:00:00Z".into();
+        assert_eq!(
+            changed_since_install(&device, &[ours.clone(), removed]),
+            None
+        );
+        let mut again = entry("h6", HistoryAction::Reinstall, r"PCI\VEN_10EC&DEV_8168\1");
+        again.at = "2026-12-14T11:00:00Z".into();
+        assert_eq!(
+            changed_since_install(&device, &[ours, again]),
+            Some(HistoryId::from("h1"))
+        );
     }
 }

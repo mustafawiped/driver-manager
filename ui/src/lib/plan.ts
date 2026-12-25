@@ -20,12 +20,15 @@ import { OLDER_WINDOWS_TEXT, POSSIBLY_WITHDRAWN_TEXT, RISK_LABELS, formatDateTim
 
 /**
  * The request behind a confirmation: install (or, with `check`, the dry run of the device
- * detail's Check button), roll back a history entry, or delete its backup.
+ * detail's Check button), roll back a history entry, delete its backup, or remove or
+ * reinstall the driver a device uses.
  */
 export type PlanSpec =
   | { kind: "install"; candidates: CandidateId[]; check: boolean }
   | { kind: "rollback"; historyId: HistoryId }
-  | { kind: "deleteBackup"; historyId: HistoryId };
+  | { kind: "deleteBackup"; historyId: HistoryId }
+  | { kind: "remove"; device: DeviceId }
+  | { kind: "reinstall"; device: DeviceId };
 
 export interface DryRunChoice {
   /** The switch's position when the dialog opens. */
@@ -47,6 +50,8 @@ export function dryRunChoice(spec: PlanSpec, defaultDryRun: boolean): DryRunChoi
         ? { initial: true, locked: true, shown: true }
         : { initial: defaultDryRun, locked: false, shown: true };
     case "rollback":
+    case "remove":
+    case "reinstall":
       return { initial: defaultDryRun, locked: false, shown: true };
     case "deleteBackup":
       return { initial: false, locked: true, shown: false };
@@ -182,6 +187,8 @@ export const ITEM_KIND_LABELS: Readonly<Record<PlanItemKind, string>> = {
   install: tr.plan.kindInstall,
   rollback: tr.plan.kindRollback,
   deleteBackup: tr.plan.kindDeleteBackup,
+  remove: tr.plan.kindRemove,
+  reinstall: tr.plan.kindReinstall,
 };
 
 function onlyKind(plan: InstallPlan): PlanItemKind | null {
@@ -195,6 +202,8 @@ export function planTitle(plan: InstallPlan): string {
   const kind = onlyKind(plan);
   if (plan.dryRun) {
     if (kind === "rollback") return tr.plan.titleCheckRollback;
+    if (kind === "remove") return tr.plan.titleCheckRemove;
+    if (kind === "reinstall") return tr.plan.titleCheckReinstall;
     return tr.plan.titleCheck(n);
   }
   switch (kind) {
@@ -204,6 +213,10 @@ export function planTitle(plan: InstallPlan): string {
       return tr.plan.titleRollback(n);
     case "deleteBackup":
       return n === 1 ? tr.plan.titleDeleteBackup : tr.plan.titleDeleteBackups(n);
+    case "remove":
+      return tr.plan.titleRemove;
+    case "reinstall":
+      return tr.plan.titleReinstall;
     case null:
       return tr.plan.titleMixed(n);
   }
@@ -219,6 +232,10 @@ export function confirmLabel(plan: InstallPlan): string {
       return tr.plan.confirmRollback;
     case "deleteBackup":
       return plan.items.length === 1 ? tr.plan.confirmDeleteBackup : tr.plan.confirmDeleteBackups;
+    case "remove":
+      return tr.plan.confirmRemove;
+    case "reinstall":
+      return tr.plan.confirmReinstall;
     case null:
       return tr.plan.confirmContinue;
   }
@@ -226,7 +243,7 @@ export function confirmLabel(plan: InstallPlan): string {
 
 /** The sentence under the title: what happens, and what the user still confirms after this. */
 export function planLead(plan: InstallPlan): string {
-  if (plan.dryRun) return tr.plan.leadDryRun;
+  if (plan.dryRun) return onlyKind(plan) === "install" ? tr.plan.leadDryRun : tr.plan.leadDryRunShow;
   const lead = tr.plan.leadNothingYet;
   if (!plan.needsElevation) return `${lead} ${tr.plan.leadReview}`;
   return `${lead} ${tr.plan.leadElevation}`;
@@ -250,12 +267,21 @@ export const INSTALL_METHOD_TEXT: Readonly<Record<InstallMethod, string | null>>
   localPackage: tr.plan.methodLocal,
 };
 
+/** What to know before a removal or a reinstall; `null` for the other kinds. */
+export function itemNote(item: PlanItem): string | null {
+  if (item.kind === "remove") return tr.plan.removeNote;
+  if (item.kind === "reinstall") return tr.plan.reinstallNote;
+  return null;
+}
+
 /** The labels of the two device lists of an item. */
 export function deviceListTitles(item: PlanItem): { devices: string; alsoAffected: string } {
   switch (item.kind) {
     case "install":
       return { devices: tr.plan.devicesFor, alsoAffected: tr.plan.alsoChanges };
     case "rollback":
+    case "remove":
+    case "reinstall":
       return { devices: tr.plan.devicesDevice, alsoAffected: tr.plan.alsoChangesSamePackage };
     case "deleteBackup":
       return { devices: tr.plan.devicesBackupOf, alsoAffected: tr.plan.alsoChanges };

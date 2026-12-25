@@ -4,7 +4,7 @@ import type { HistoryEntry } from "../bindings/HistoryEntry";
 import type { SourceId } from "../bindings/SourceId";
 import { tr } from "../i18n";
 import { cx } from "../lib/cx";
-import { ACTION_LABELS, backupDeletable, currentRollback, entryOutcome, revertedEntry } from "../lib/history";
+import { ACTION_LABELS, backupDeletable, changedDriver, currentRollback, entryOutcome, revertedEntry } from "../lib/history";
 import { snapshotLine } from "../lib/plan";
 import { formatDateTime } from "../lib/search";
 import { KeyValue, KeyValueList } from "./KeyValue";
@@ -53,7 +53,7 @@ export function HistoryEntryCard({
   const deletable = backupDeletable(entry, all);
   const reverted = revertedEntry(entry, all);
   const linked = onSelectDevice !== undefined && (isListed?.(entry.deviceId) ?? false);
-  const changesDriver = entry.action === "install" || entry.action === "vendorInstall";
+  const changesDriver = changedDriver(entry);
   const before = snapshotLine(entry.from);
   const after = snapshotLine(entry.to);
 
@@ -96,7 +96,7 @@ export function HistoryEntryCard({
             </KeyValue>
             <KeyValue label={tr.history.after}>
               {after === null || entry.to === null ? (
-                <span className="kv-none">{tr.history.notRecorded}</span>
+                <span className="kv-none">{entry.action === "remove" ? tr.history.noDriver : tr.history.notRecorded}</span>
               ) : (
                 <span className="kv-stack">
                   <span>{after}</span>

@@ -63,6 +63,12 @@ impl DeviceCategory {
     pub fn is_boot_critical(self) -> bool {
         matches!(self, Self::Storage | Self::Chipset)
     }
+
+    /// Without its driver the user may lose the keyboard, mouse or touchpad: input devices,
+    /// and the controllers they are connected through.
+    pub fn carries_input(self) -> bool {
+        matches!(self, Self::Input | Self::Usb | Self::Bluetooth)
+    }
 }
 
 /// Device Manager problem code (`CM_PROB_*`). On the wire a plain number.

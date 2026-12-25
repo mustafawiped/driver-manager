@@ -6,6 +6,7 @@ use std::sync::atomic::Ordering;
 use dm_core::{
     candidate::PackageRef,
     error::InstallError,
+    error::PlatformError,
     helper_proto::{HelperItem, HelperResult},
     history::HistoryAction,
     ids::DeviceId,
@@ -41,6 +42,19 @@ struct Rig {
 impl Drop for Rig {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.dir);
+    }
+}
+
+/// Windows would choose this in-box driver next; `None`: nothing else matches.
+struct FakeStore(Option<StoreDriver>);
+
+impl DriverStoreSearch for FakeStore {
+    fn compatible_drivers(
+        &self,
+        _device: &DeviceId,
+        _budget: &Budget,
+    ) -> Result<Vec<StoreDriver>, PlatformError> {
+        Ok(self.0.iter().cloned().collect())
     }
 }
 
@@ -89,6 +103,7 @@ fn rig(name: &str, setup: Setup) -> Rig {
             launcher: Arc::clone(&launcher) as Arc<dyn HelperLauncher>,
             disk: Arc::new(FakeDisk(setup.free)),
             downloader: Arc::clone(&downloader) as Arc<dyn PackageDownloader>,
+            store: Arc::new(FakeStore(None)),
         },
         JobPaths {
             work_dir: dir.join("work"),
@@ -714,6 +729,84 @@ async fn job_wide_helper_failures_end_every_helper_item() {
     );
     assert_eq!(item_done(&events).len(), 1);
     assert_eq!(summary.restore_point_sequence, None);
+}
+
+#[tokio::test]
+async fn removals_and_reinstalls_go_to_the_helper() {
+    let mut device = nic_on_realtek();
+    let driver = device.driver.as_mut().unwrap();
+    driver.version = Some("1.2.3.4".parse().unwrap());
+    driver.date = dm_core::version::DriverDate::new(2024, 1, 2);
+    let inf_name = driver.inf_name.clone();
+    let world = testkit::searched(vec![device.clone()], Vec::new()).await;
+    let rig = rig("jobs-remove", Setup::default());
+    let request = |dry_run| DeviceDriverRequest {
+        device: device.id.clone(),
+        dry_run,
+    };
+
+    let plan = rig
+        .jobs
+        .plan_remove(world.plan_world(), request(false))
+        .await
+        .unwrap();
+    assert_eq!(plan.items[0].kind, PlanItemKind::Remove);
+    // The fake store has nothing else for the device.
+    assert!(plan.items[0].risks.contains(&RiskFlag::NoOtherDriver));
+    assert_eq!(plan.restore_point, RestorePointPlan::WillCreate);
+    assert!(plan.needs_elevation);
+    let (summary, _) = run(&rig, &world, &plan).await;
+    summary.unwrap();
+    let job = rig.launcher.jobs.lock().unwrap()[0].clone();
+    assert_eq!(
+        job.restore_point_description,
+        "Driver Manager: sürücü kaldırma"
+    );
+    assert_eq!(
+        job.items,
+        [HelperItem::Remove(RemoveOrder {
+            device: device.id.clone(),
+            inf_name: inf_name.clone(),
+            also_affected: Vec::new(),
+            acknowledged_risks: confirm(&plan).acknowledged_risks,
+        })]
+    );
+
+    let plan = rig
+        .jobs
+        .plan_reinstall(world.plan_world(), request(false))
+        .await
+        .unwrap();
+    let (summary, _) = run(&rig, &world, &plan).await;
+    summary.unwrap();
+    let job = rig.launcher.jobs.lock().unwrap()[1].clone();
+    assert_eq!(
+        job.items,
+        [HelperItem::Reinstall(ReinstallOrder {
+            device: device.id.clone(),
+            inf_name,
+            acknowledged_risks: confirm(&plan).acknowledged_risks,
+        })]
+    );
+
+    // A dry run never reaches the helper.
+    for plan in [
+        rig.jobs
+            .plan_remove(world.plan_world(), request(true))
+            .await
+            .unwrap(),
+        rig.jobs
+            .plan_reinstall(world.plan_world(), request(true))
+            .await
+            .unwrap(),
+    ] {
+        let (summary, _) = run(&rig, &world, &plan).await;
+        assert!(matches!(
+            &summary.unwrap().outcomes[0],
+            ItemOutcome::Skipped(_)
+        ));
+    }
+    assert_eq!(rig.launcher.jobs.lock().unwrap().len(), 2);
 }
 
 #[tokio::test]

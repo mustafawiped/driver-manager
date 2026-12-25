@@ -127,7 +127,9 @@ narrower, it folds into two rows of 16 bits, 31–16 over 15–0 as datasheets d
   `CopyButton` (on hover and focus; always on touch screens); `SignatureLabel` (signature kind `unknown` reads "Could not be verified"; "Not checked" only
   when there is no signature data); the detail's NotFound error offers Scan again, other
   errors Try again;
-  `MachineText`; `FormFactorIcon`.
+  `MachineText`; `FormFactorIcon`. Under the installed driver's facts stand Reinstall driver and
+  Remove driver, both plain buttons (never gold); a refused one is disabled and its reason is
+  written below it.
 - **Decoders:** `RegisterMap` (raw string linked to its cells on hover; a strip that
   holds a value longer than 24 characters sets all its values at 14px instead of 18px;
   a register lays out on the bit grid), `HardwareIdDecoder` (bus-aware vendor names from

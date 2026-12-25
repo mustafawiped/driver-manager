@@ -16,6 +16,9 @@ export const job = {
     installing: "Kuruluyor",
     finalizing: "Tamamlanıyor",
   },
+  // "installing", for a removal and a reinstall.
+  stageRemoving: "Kaldırılıyor",
+  stageReinstalling: "Yeniden yükleniyor",
   stageNoteElevation:
     "Windows, uygulamanın yardımcı programının değişiklik yapıp yapamayacağını sorar. Ardından yardımcı program değişiklikleri kendi penceresinde gösterir. Orada da onaylayana kadar hiçbir şey değişmez.",
   stageNoteStaging: "Sırada yardımcı programın kendi onayı var. Orada vazgeçerseniz hiçbir şey değişmez.",
@@ -29,6 +32,8 @@ export const job = {
   outcomeBackupDeleted: "Yedek silindi",
   outcomeInstalled: "Kuruldu",
   outcomeRolledBack: "Geri alındı",
+  outcomeRemoved: "Kaldırıldı",
+  outcomeReinstalled: "Yeniden yüklendi",
   outcomeCheckPassed: "Denetim geçti",
   outcomeCheckedNoUpdate: "Denetlendi: güncelleme değil",
   outcomeBlocked: "Engellendi",
@@ -49,6 +54,10 @@ export const job = {
   titleRollbackEnded: "Geri alma bitti",
   titleDeletingBackup: "Yedek siliniyor",
   titleDeleteEnded: "Yedek silme bitti",
+  titleRemoving: "Sürücü kaldırılıyor",
+  titleRemoveEnded: "Kaldırma bitti",
+  titleReinstalling: "Sürücü yeniden yükleniyor",
+  titleReinstallEnded: "Yeniden yükleme bitti",
 
   // The ending.
   stopped: "İşlem durdu.",

@@ -7,8 +7,10 @@ import {
   confirmBlocker,
   confirmLabel,
   dryRunChoice,
+  itemNote,
   missingConsent,
   planDevices,
+  planLead,
   planRisks,
   planTitle,
   restartLikely,
@@ -28,6 +30,8 @@ describe("dryRunChoice", () => {
     expect(dryRunChoice({ kind: "install", candidates: ["c"], check: false }, true)).toEqual({ initial: true, locked: false, shown: true });
     expect(dryRunChoice({ kind: "install", candidates: ["c"], check: false }, false).initial).toBe(false);
     expect(dryRunChoice({ kind: "rollback", historyId: "h" }, true).initial).toBe(true);
+    expect(dryRunChoice({ kind: "remove", device: "d" }, true)).toEqual({ initial: true, locked: false, shown: true });
+    expect(dryRunChoice({ kind: "reinstall", device: "d" }, false).initial).toBe(false);
   });
 
   it("keeps a Check a dry run, and shows no switch for a backup deletion", () => {
@@ -116,6 +120,21 @@ describe("wording", () => {
     expect(confirmLabel(plan())).toBe(tr.plan.confirmInstall);
     expect(confirmLabel(plan({ dryRun: true }))).toBe(tr.plan.confirmCheck);
     expect(confirmLabel(plan({ items: [planItem({ kind: "deleteBackup" })] }))).toBe(tr.plan.confirmDeleteBackup);
+  });
+
+  it("names a removal and a reinstall, and never promises a download in their dry run", () => {
+    const remove = plan({ items: [planItem({ kind: "remove" })] });
+    expect(planTitle(remove)).toBe("Sürücüyü kaldır");
+    expect(confirmLabel(remove)).toBe("Kaldır");
+    expect(itemNote(planItem({ kind: "remove" }))).toContain("Windows Update");
+    const reinstall = plan({ items: [planItem({ kind: "reinstall" })] });
+    expect(planTitle(reinstall)).toBe("Sürücüyü yeniden yükle");
+    expect(confirmLabel(reinstall)).toBe("Yeniden yükle");
+    expect(itemNote(planItem())).toBeNull();
+    const dry = plan({ dryRun: true, items: [planItem({ kind: "remove" })] });
+    expect(planTitle(dry)).toBe(tr.plan.titleCheckRemove);
+    expect(planLead(dry)).toBe(tr.plan.leadDryRunShow);
+    expect(planLead(plan({ dryRun: true }))).toBe(tr.plan.leadDryRun);
   });
 
   it("says when Windows may reuse a restore point", () => {

@@ -1,6 +1,6 @@
 {
   "identifier": "main",
-  "description": "The main window: the 18 app commands of CONTRACTS.md section 18 and the 6 assistant commands (D45). No core permissions.",
+  "description": "The main window: the 23 app commands of CONTRACTS.md section 18 and the 6 assistant commands (D45). No core permissions.",
   "windows": ["main"],
   "permissions": [
     "allow-get-system-info",
@@ -12,6 +12,8 @@
     "allow-plan-install",
     "allow-plan-rollback",
     "allow-plan-delete-backup",
+    "allow-plan-remove",
+    "allow-plan-reinstall",
     "allow-execute-plan",
     "allow-cancel-job",
     "allow-list-history",

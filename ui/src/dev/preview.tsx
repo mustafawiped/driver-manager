@@ -48,6 +48,7 @@ import type { AssistantRequest } from "../bindings/AssistantRequest";
 import type { AssistantStatus } from "../bindings/AssistantStatus";
 import type { Confirmation } from "../bindings/Confirmation";
 import type { DeviceDetail } from "../bindings/DeviceDetail";
+import type { DeviceDriverRequest } from "../bindings/DeviceDriverRequest";
 import type { DeviceId } from "../bindings/DeviceId";
 import type { DeviceUpdate } from "../bindings/DeviceUpdate";
 import type { DeviceView } from "../bindings/DeviceView";
@@ -76,6 +77,8 @@ import {
   fixtureRestoreStatus,
   installPlan,
   queryLog,
+  reinstallPlan,
+  removePlan,
   rollbackPlan,
   runFakeJob,
   seedHistory,
@@ -475,6 +478,17 @@ mockIPC(async (cmd, payload) => {
       const entry = seeded().find((e) => e.id === (args.historyId as string));
       if (entry === undefined) throw invalidInput("Bu geçmiş kaydı yok.");
       const plan = deleteBackupPlan(entry);
+      plans.set(plan.id, plan);
+      return plan;
+    }
+    case "plan_remove":
+    case "plan_reinstall": {
+      await wait(250);
+      const request = args.request as DeviceDriverRequest;
+      const views = lastScan?.devices ?? [];
+      const view = views.find((v) => v.device.id === request.device);
+      if (view === undefined) throw invalidInput("Cihaz artık bağlı değil. Yeniden tarayın.");
+      const plan = cmd === "plan_remove" ? removePlan(view, views, request.dryRun, restore) : reinstallPlan(view, request.dryRun, restore);
       plans.set(plan.id, plan);
       return plan;
     }

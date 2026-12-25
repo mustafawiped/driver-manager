@@ -10,7 +10,7 @@ use dm_core::{
     error::{ErrorCode, InstallError, PlatformError, VerifyError},
     helper_proto::{
         DeleteBackupOrder, FileDigest, HELPER_PROTOCOL_VERSION, HelperItem, HelperJob,
-        InstallOrder, RollbackOrder, VendorInstallOrder,
+        InstallOrder, ReinstallOrder, RemoveOrder, RollbackOrder, VendorInstallOrder,
     },
     history::{HistoryAction, HistoryEntry},
     ids::{CandidateId, DeviceId, HistoryId, JobId, SourceId},
@@ -99,6 +99,11 @@ struct World {
     backup_inf: InfFacts,
     /// BEGIN does not return in time.
     restore_timeout: bool,
+    /// What `remove_package` answers: whether a restart is needed, or a failure that left
+    /// every device where it was.
+    remove_result: Result<bool, ()>,
+    /// The problem code devices report after a removal without another driver.
+    problem_after_removal: Option<u32>,
 }
 
 impl World {
@@ -153,6 +158,8 @@ impl World {
                 date: DriverDate::new(2023, 1, 1).expect("date"),
             },
             restore_timeout: false,
+            remove_result: Ok(false),
+            problem_after_removal: None,
         }
     }
     fn call(&self, s: impl Into<String>) {
@@ -408,6 +415,47 @@ impl DriverInstaller for World {
         self.call(format!("delete {published_inf} {uninstall}"));
         Ok(())
     }
+    fn remove_package(&self, published_inf: &str) -> Result<bool, InstallError> {
+        self.call(format!("remove {published_inf}"));
+        let Ok(reboot) = self.remove_result else {
+            return Err(InstallError::Install(PlatformError {
+                api: "DiUninstallDriverW",
+                code: 5,
+                message: "access denied".into(),
+            }));
+        };
+        *self.store.lock().expect("lock") = None;
+        for f in self.devices.lock().expect("lock").values_mut() {
+            if f.inf_name.as_deref() == Some(published_inf) {
+                if self.store_has_other {
+                    f.inf_name = Some("display.inf".into());
+                    f.version = Some(DriverVersion([10, 0, 0, 1]));
+                } else {
+                    f.inf_name = None;
+                    f.version = None;
+                    f.date = None;
+                    f.provider = None;
+                }
+                f.problem = self.problem_after_removal;
+            }
+        }
+        Ok(reboot)
+    }
+    fn reinstall(
+        &self,
+        device: &DeviceId,
+        inf_name: &str,
+        version: DriverVersion,
+        date: DriverDate,
+    ) -> Result<bool, InstallError> {
+        self.call(format!(
+            "reinstall {} {inf_name} {version} {date}",
+            device.0
+        ));
+        let mut devices = self.devices.lock().expect("lock");
+        devices.get_mut(&device.0).expect("device").problem = self.after_problem;
+        Ok(false)
+    }
 }
 
 /// A temp folder holding a real `history.jsonl`; staging and backups live in `FakeFs`.
@@ -497,6 +545,315 @@ fn job(items: Vec<HelperItem>) -> HelperJob {
         proceed_without_restore_point: false,
         items,
     }
+}
+
+/// The removal of the GPU's driver, which the audio device shares.
+fn remove() -> RemoveOrder {
+    RemoveOrder {
+        device: dev(GPU),
+        inf_name: "OEM3.inf".into(),
+        also_affected: vec![dev(AUDIO)],
+        acknowledged_risks: vec![RiskFlag::DisplayFlicker, RiskFlag::AffectsOtherDevices],
+    }
+}
+
+fn reinstall(device: &str, inf: &str, risks: Vec<RiskFlag>) -> HelperItem {
+    HelperItem::Reinstall(ReinstallOrder {
+        device: dev(device),
+        inf_name: inf.into(),
+        acknowledged_risks: risks,
+    })
+}
+
+fn changes(world: &World) -> Vec<String> {
+    world
+        .calls()
+        .into_iter()
+        .filter(|c| c.starts_with("remove") || c.starts_with("reinstall"))
+        .collect()
+}
+
+#[test]
+fn a_removal_backs_up_removes_and_can_be_rolled_back() {
+    let env = Env::new();
+    let world = World::new();
+    let (result, _) = env.run(&world, &job(vec![HelperItem::Remove(remove())]));
+    assert!(
+        matches!(&result.outcomes[0], ItemOutcome::Installed(r)
+            if r.devices_updated == [dev(GPU)] && r.also_updated == [dev(AUDIO)]),
+        "{result:?}"
+    );
+    assert_eq!(
+        world.calls(),
+        [
+            "begin Driver Manager: GPU",
+            "export oem3.inf",
+            "export oem3.inf",
+            "remove oem3.inf",
+            "end 42 true"
+        ]
+    );
+    let dialog = world.dialogs.lock().expect("lock")[0].clone();
+    assert!(dialog.details.contains("Contoso 30.0.0.1"));
+    assert!(dialog.details.contains("HDMI Audio"));
+
+    // One entry per device, each with its own backup.
+    let history = env.history();
+    assert_eq!(history.len(), 2);
+    for (e, id) in history.iter().zip([GPU, AUDIO]) {
+        assert_eq!(e.action, HistoryAction::Remove);
+        assert_eq!(e.device_id, dev(id));
+        assert_eq!(
+            e.from.as_ref().and_then(|f| f.inf_name.as_deref()),
+            Some("oem3.inf")
+        );
+        assert_eq!(
+            e.to.as_ref().and_then(|t| t.inf_name.as_deref()),
+            Some("display.inf")
+        );
+        assert_eq!(e.published_inf, None);
+        assert_eq!(
+            e.backup_dir.as_deref(),
+            Some(env.layout.backup(&e.id.0).display().to_string().as_str())
+        );
+    }
+
+    let rollback = HelperItem::Rollback(RollbackOrder {
+        history_id: history[0].id.clone(),
+        device: dev(GPU),
+        also_affected: vec![],
+        acknowledged_risks: vec![RiskFlag::DisplayFlicker],
+    });
+    // A fresh fake counts its IDs from 1 again: keep using this one.
+    let (result, _) = env.run(&world, &job(vec![rollback]));
+    assert!(
+        matches!(&result.outcomes[0], ItemOutcome::RolledBack(_)),
+        "{result:?}"
+    );
+    assert!(
+        world
+            .calls()
+            .iter()
+            .any(|c| c.starts_with("rollback ExportedPackage"))
+    );
+}
+
+#[test]
+fn a_removal_must_match_the_plan() {
+    let env = Env::new();
+    let refused = |world: &World, order: RemoveOrder| {
+        let (result, _) = env.run(world, &job(vec![HelperItem::Remove(order)]));
+        assert!(changes(world).is_empty(), "{:?}", world.calls());
+        assert!(matches!(&result.outcomes[0], ItemOutcome::Blocked(_)));
+        code(&result.outcomes[0])
+    };
+    let world = World::new();
+    // The audio device shares the package, and the plan did not show it.
+    let hidden = RemoveOrder {
+        also_affected: vec![],
+        ..remove()
+    };
+    assert_eq!(refused(&world, hidden), Some(ErrorCode::PlanChanged));
+    let extra = RemoveOrder {
+        also_affected: vec![dev(AUDIO), dev(DISK)],
+        ..remove()
+    };
+    assert_eq!(refused(&world, extra), Some(ErrorCode::PlanChanged));
+    let other_inf = RemoveOrder {
+        inf_name: "oem4.inf".into(),
+        ..remove()
+    };
+    assert_eq!(refused(&world, other_inf), Some(ErrorCode::PlanChanged));
+    let unacknowledged = RemoveOrder {
+        acknowledged_risks: vec![RiskFlag::DisplayFlicker],
+        ..remove()
+    };
+    assert_eq!(
+        refused(&world, unacknowledged),
+        Some(ErrorCode::PlanChanged)
+    );
+    let gone = RemoveOrder {
+        device: dev(r"PCI\GONE\1"),
+        ..remove()
+    };
+    assert_eq!(refused(&world, gone), Some(ErrorCode::NotFound));
+    let inbox = RemoveOrder {
+        device: dev(DISK),
+        inf_name: "disk.inf".into(),
+        also_affected: vec![],
+        acknowledged_risks: vec![RiskFlag::BootCritical, RiskFlag::RebootLikely],
+    };
+    assert_eq!(refused(&world, inbox), Some(ErrorCode::NotSupported));
+
+    // No other driver: the plan must have said so.
+    let mut bare = World::new();
+    bare.store_has_other = false;
+    assert_eq!(refused(&bare, remove()), Some(ErrorCode::PlanChanged));
+
+    // A device Windows needs to start is refused even then.
+    bare.devices.lock().expect("lock").insert(
+        DISK.into(),
+        facts("Disk", "SCSIAdapter", "oem7.inf", [1, 0, 0, 0]),
+    );
+    let disk = RemoveOrder {
+        device: dev(DISK),
+        inf_name: "oem7.inf".into(),
+        also_affected: vec![],
+        acknowledged_risks: vec![
+            RiskFlag::BootCritical,
+            RiskFlag::RebootLikely,
+            RiskFlag::NoOtherDriver,
+        ],
+    };
+    assert_eq!(refused(&bare, disk), Some(ErrorCode::NotSupported));
+
+    let mut firmware = World::new();
+    firmware
+        .devices
+        .get_mut()
+        .expect("lock")
+        .get_mut(GPU)
+        .expect("device")
+        .class = Some("Firmware".into());
+    assert_eq!(refused(&firmware, remove()), Some(ErrorCode::NotSupported));
+
+    let mut managed = World::new();
+    managed.policy.exclude_wu_drivers = true;
+    assert_eq!(
+        refused(&managed, remove()),
+        Some(ErrorCode::ManagedByPolicy)
+    );
+    assert!(env.history().is_empty());
+}
+
+#[test]
+fn a_removal_may_leave_a_device_without_a_driver() {
+    let env = Env::new();
+    let mut world = World::new();
+    world.store_has_other = false;
+    // "No driver" is what the user agreed to, not a failure.
+    world.problem_after_removal = Some(28);
+    let mut order = remove();
+    order.acknowledged_risks.push(RiskFlag::NoOtherDriver);
+    let (result, _) = env.run(&world, &job(vec![HelperItem::Remove(order)]));
+    assert!(
+        matches!(&result.outcomes[0], ItemOutcome::Installed(_)),
+        "{result:?}"
+    );
+    assert!(env.history().iter().all(|e| e.to.is_none()));
+
+    // With another driver, a device that stops working is a failure, and is recorded.
+    let env = Env::new();
+    let mut world = World::new();
+    world.problem_after_removal = Some(43);
+    let (result, _) = env.run(&world, &job(vec![HelperItem::Remove(remove())]));
+    assert_eq!(code(&result.outcomes[0]), Some(ErrorCode::InstallFailed));
+    assert_eq!(env.history().len(), 2);
+    assert_eq!(backup_dirs(&env).len(), 2);
+}
+
+#[test]
+fn a_failed_removal_keeps_backups_only_when_something_may_have_changed() {
+    // No backup, no removal.
+    let env = Env::new();
+    let mut world = World::new();
+    world.export_fails_for = Some("oem3.inf".into());
+    let (result, _) = env.run(&world, &job(vec![HelperItem::Remove(remove())]));
+    assert_eq!(code(&result.outcomes[0]), Some(ErrorCode::InstallFailed));
+    assert!(changes(&world).is_empty());
+    assert!(backup_dirs(&env).is_empty());
+    assert!(env.history().is_empty());
+
+    // Windows refused, and the package is still in the store: nothing changed.
+    let mut world = World::new();
+    world.remove_result = Err(());
+    *world.store.get_mut().expect("lock") = Some("oem3.inf".into());
+    let (result, _) = env.run(&world, &job(vec![HelperItem::Remove(remove())]));
+    assert_eq!(code(&result.outcomes[0]), Some(ErrorCode::InstallFailed));
+    assert!(backup_dirs(&env).is_empty());
+    assert!(env.history().is_empty());
+
+    // The same failure with the package gone: the backups are all that is left of it.
+    *world.store.get_mut().expect("lock") = None;
+    let (result, _) = env.run(&world, &job(vec![HelperItem::Remove(remove())]));
+    assert_eq!(code(&result.outcomes[0]), Some(ErrorCode::InstallFailed));
+    assert_eq!(backup_dirs(&env).len(), 2);
+    assert_eq!(env.history().len(), 2);
+}
+
+#[test]
+fn a_reinstall_changes_one_device_and_records_it() {
+    let env = Env::new();
+    let world = World::new();
+    let flicker = vec![RiskFlag::DisplayFlicker];
+    let (result, _) = env.run(
+        &world,
+        &job(vec![
+            reinstall(GPU, "oem3.inf", flicker.clone()),
+            // In-box drivers too.
+            reinstall(
+                DISK,
+                "disk.inf",
+                vec![RiskFlag::BootCritical, RiskFlag::RebootLikely],
+            ),
+        ]),
+    );
+    assert!(
+        result
+            .outcomes
+            .iter()
+            .all(|o| matches!(o, ItemOutcome::Installed(_))),
+        "{result:?}"
+    );
+    assert_eq!(
+        changes(&world),
+        [
+            format!("reinstall {GPU} oem3.inf 30.0.0.1 2023-01-01"),
+            format!("reinstall {DISK} disk.inf 10.0.0.1 2023-01-01"),
+        ]
+    );
+    let history = env.history();
+    assert_eq!(history.len(), 2);
+    assert_eq!(history[0].action, HistoryAction::Reinstall);
+    assert_eq!(history[0].from, history[0].to);
+    assert!(backup_dirs(&env).is_empty());
+    // There is nothing to go back to.
+    let rollback = HelperItem::Rollback(RollbackOrder {
+        history_id: history[0].id.clone(),
+        device: dev(GPU),
+        also_affected: vec![],
+        acknowledged_risks: flicker.clone(),
+    });
+    let (result, _) = env.run(&world, &job(vec![rollback]));
+    assert_eq!(code(&result.outcomes[0]), Some(ErrorCode::InvalidInput));
+
+    // Another driver than planned, a missing acknowledgement, no known version.
+    for (item, want) in [
+        (
+            reinstall(GPU, "oem9.inf", flicker.clone()),
+            ErrorCode::PlanChanged,
+        ),
+        (reinstall(GPU, "oem3.inf", vec![]), ErrorCode::PlanChanged),
+    ] {
+        let world = World::new();
+        let (result, _) = env.run(&world, &job(vec![item]));
+        assert_eq!(code(&result.outcomes[0]), Some(want));
+        assert!(changes(&world).is_empty());
+    }
+    let mut unknown = World::new();
+    let device = unknown.devices.get_mut().expect("lock");
+    device.get_mut(GPU).expect("device").version = None;
+    let (result, _) = env.run(
+        &unknown,
+        &job(vec![reinstall(GPU, "oem3.inf", flicker.clone())]),
+    );
+    assert_eq!(code(&result.outcomes[0]), Some(ErrorCode::NotSupported));
+
+    // The device still fails afterwards.
+    let mut world = World::new();
+    world.after_problem = Some(43);
+    let (result, _) = env.run(&world, &job(vec![reinstall(GPU, "oem3.inf", flicker)]));
+    assert_eq!(code(&result.outcomes[0]), Some(ErrorCode::InstallFailed));
 }
 
 fn code(outcome: &ItemOutcome) -> Option<ErrorCode> {

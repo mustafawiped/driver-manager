@@ -1,6 +1,6 @@
 //! Plans and jobs (ARCHITECTURE.md 7.3, 7.4, 11, 12, 14.4, 15, 17): the backend of
-//! `plan_install`, `plan_rollback`, `plan_delete_backup`, `execute_plan`, `cancel_job`,
-//! `list_history`, `list_log` and `get_restore_status`.
+//! `plan_install`, `plan_rollback`, `plan_delete_backup`, `plan_remove`, `plan_reinstall`,
+//! `execute_plan`, `cancel_job`, `list_history`, `list_log` and `get_restore_status`.
 //!
 //! A job runs every item in plan order. For an install item the app resolves the package
 //! when the candidate has none yet, downloads it into `work\<job>\<item>\package.<ext>`,
@@ -28,7 +28,7 @@ use std::{
         Arc, Mutex, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
-    time::{Duration, SystemTime},
+    time::{Duration, Instant, SystemTime},
 };
 
 use dm_core::{
@@ -37,19 +37,23 @@ use dm_core::{
     error::{AppError, ErrorCode},
     helper_proto::{
         DeleteBackupOrder, HELPER_PROTOCOL_VERSION, HelperItem, HelperJob, InstallOrder,
-        MAX_MESSAGE_BYTES, RollbackOrder, ToHelper,
+        MAX_MESSAGE_BYTES, ReinstallOrder, RemoveOrder, RollbackOrder, ToHelper,
     },
     history::HistoryEntry,
     ids::{CandidateId, DeviceId, HistoryId, JobId, PlanId, SourceId},
     ipc::{
-        DeviceView, HistoryQuery, LogQuery, LogRecord, PlanRequest, RestoreStatus, RollbackRequest,
+        DeviceDriverRequest, DeviceView, HistoryQuery, LogQuery, LogRecord, PlanRequest,
+        RestoreStatus, RollbackRequest,
     },
     job::{
         DryRunReport, ItemDoneEvent, ItemOutcome, JobEvent, JobStage, JobStarted, JobSummary,
         LogEvent, LogLevel, ProgressEvent, StageEvent,
     },
     plan::{Confirmation, InstallPlan, PlanItem, PlanItemKind, RiskFlag},
-    platform::{DiskSpace, HelperLauncher, PackageVerifier, RankingOracle, RestorePoints},
+    platform::{
+        Budget, DiskSpace, DriverStoreSearch, HelperLauncher, PackageVerifier, RankingOracle,
+        RestorePoints, StoreDriver, next_best,
+    },
     source::DriverSource,
 };
 use time::OffsetDateTime;
@@ -62,7 +66,7 @@ use crate::{
     history, logs,
     matching::CandidateRecord,
     package::{self, TargetRank, VerifiedInf},
-    plan::{self, PlanSpec, PlanWorld, Work, same_device},
+    plan::{self, DriverTarget, PlanSpec, PlanWorld, Work, same_device},
     recheck::{self, CandidateCheck},
 };
 
@@ -77,6 +81,8 @@ pub const MAX_STORED_PLANS: usize = 32;
 /// and headroom), or in all when the size is not published.
 pub const FREE_SPACE_HEADROOM: u64 = 256 << 20;
 pub const FREE_SPACE_UNKNOWN_SIZE: u64 = 1 << 30;
+/// How long the driver store search for a removal plan may take per device.
+const STORE_SEARCH: Duration = Duration::from_secs(30);
 /// Longest restore-point description Windows accepts (12.2).
 const RESTORE_DESCRIPTION_MAX: usize = 255;
 
@@ -95,6 +101,8 @@ pub struct JobDeps {
     pub launcher: Arc<dyn HelperLauncher>,
     pub disk: Arc<dyn DiskSpace>,
     pub downloader: Arc<dyn PackageDownloader>,
+    /// Tells a removal plan what Windows would use next.
+    pub store: Arc<dyn DriverStoreSearch>,
 }
 
 /// The folders jobs use (ARCHITECTURE.md 18).
@@ -339,6 +347,17 @@ impl Jobs {
                 let entries = self.history().await?;
                 plan::delete_backup_draft(&entries, history_id)?
             }
+            PlanSpec::Remove { device, .. } => {
+                let target = plan::driver_target(world.snapshot.map(|(_, s)| s), device)?;
+                // Before the store search: an in-box driver needs none.
+                plan::check_removable(&target)?;
+                let next = self.next_drivers(&target).await?;
+                plan::remove_draft(&target, &next)?
+            }
+            PlanSpec::Reinstall { device, .. } => {
+                let target = plan::driver_target(world.snapshot.map(|(_, s)| s), device)?;
+                plan::reinstall_draft(&target)?
+            }
         };
         let dry_run = spec.dry_run();
         let only_deletes = plan::only_deletes(&draft.items);
@@ -360,6 +379,40 @@ impl Jobs {
             OffsetDateTime::now_utc(),
         );
         Ok((plan::finish(draft.items, dry_run, restore), draft.work))
+    }
+
+    /// What Windows would choose for each device on the package once it is removed: the
+    /// target first, then the others. A search that fails counts as "no other driver", the
+    /// cautious side; the helper searches again itself.
+    async fn next_drivers(
+        &self,
+        target: &DriverTarget<'_>,
+    ) -> Result<Vec<Option<StoreDriver>>, AppError> {
+        let ids: Vec<DeviceId> = std::iter::once(target.device)
+            .chain(target.others.iter().copied())
+            .map(|d| d.id.clone())
+            .collect();
+        let inf = target.driver.inf_name.clone();
+        let store = Arc::clone(&self.deps.store);
+        blocking(move || {
+            Ok(ids
+                .iter()
+                .map(|id| {
+                    let budget = Budget::new(
+                        Arc::new(AtomicBool::new(false)),
+                        Instant::now() + STORE_SEARCH,
+                    );
+                    match store.compatible_drivers(id, &budget) {
+                        Ok(list) => next_best(&list, &inf).cloned(),
+                        Err(e) => {
+                            tracing::warn!(device_id = %id.redacted(), error = %e, "driver store search failed");
+                            None
+                        }
+                    }
+                })
+                .collect())
+        })
+        .await
     }
 
     async fn plan(&self, world: PlanWorld<'_>, spec: PlanSpec) -> Result<InstallPlan, AppError> {
@@ -424,6 +477,38 @@ impl Jobs {
     ) -> Result<InstallPlan, AppError> {
         self.plan(world, PlanSpec::DeleteBackup { history_id })
             .await
+    }
+
+    /// `plan_remove` (12.7).
+    pub async fn plan_remove(
+        &self,
+        world: PlanWorld<'_>,
+        request: DeviceDriverRequest,
+    ) -> Result<InstallPlan, AppError> {
+        self.plan(
+            world,
+            PlanSpec::Remove {
+                device: request.device,
+                dry_run: request.dry_run,
+            },
+        )
+        .await
+    }
+
+    /// `plan_reinstall` (12.7).
+    pub async fn plan_reinstall(
+        &self,
+        world: PlanWorld<'_>,
+        request: DeviceDriverRequest,
+    ) -> Result<InstallPlan, AppError> {
+        self.plan(
+            world,
+            PlanSpec::Reinstall {
+                device: request.device,
+                dry_run: request.dry_run,
+            },
+        )
+        .await
     }
 
     /// `cancel_job`: stops the job before its next step; a running helper gets
@@ -612,7 +697,24 @@ impl Jobs {
                         history_id: entry.id.clone(),
                     }),
                 )),
-                Work::Rollback { .. } | Work::DeleteBackup { .. } => done(
+                Work::Remove(order) if !ctx.dry_run => orders.push((
+                    i,
+                    HelperItem::Remove(RemoveOrder {
+                        acknowledged_risks: ctx.acknowledged.clone(),
+                        ..order.clone()
+                    }),
+                )),
+                Work::Reinstall(order) if !ctx.dry_run => orders.push((
+                    i,
+                    HelperItem::Reinstall(ReinstallOrder {
+                        acknowledged_risks: ctx.acknowledged.clone(),
+                        ..order.clone()
+                    }),
+                )),
+                Work::Rollback { .. }
+                | Work::DeleteBackup { .. }
+                | Work::Remove(_)
+                | Work::Reinstall(_) => done(
                     &mut outcomes,
                     index,
                     ItemOutcome::Skipped(ts!(tr: "Deneme hiçbir sürücüyü değiştirmez.", en: "A dry run changes no driver.").into()),
@@ -1206,6 +1308,15 @@ fn map_helper_event(event: JobEvent, map: &[u32]) -> Option<JobEvent> {
 /// The restore point's description, at most 255 characters (12.2).
 fn restore_description(plan: &InstallPlan) -> String {
     let count = |kind| plan.items.iter().filter(|i| i.kind == kind).count();
+    // These two are always a plan of their own, with one item.
+    if count(PlanItemKind::Remove) > 0 {
+        return ts!(tr: "Driver Manager: sürücü kaldırma", en: "Driver Manager: remove driver")
+            .to_owned();
+    }
+    if count(PlanItemKind::Reinstall) > 0 {
+        return ts!(tr: "Driver Manager: sürücüyü yeniden yükleme", en: "Driver Manager: reinstall driver")
+            .to_owned();
+    }
     let installs = count(PlanItemKind::Install);
     let rollbacks = count(PlanItemKind::Rollback);
     let plural = |n: usize| if n == 1 { "" } else { "s" };

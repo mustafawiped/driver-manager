@@ -1,4 +1,4 @@
-import { CircleExclamationPoint, Info, ListChecks, RotateCcw, ShieldCheck, Trash2 } from "lucide-react";
+import { CircleExclamationPoint, Info, ListChecks, PackageMinus, RefreshCw, RotateCcw, ShieldCheck, Trash2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { AppError } from "../bindings/AppError";
 import type { Confirmation } from "../bindings/Confirmation";
@@ -19,6 +19,7 @@ import {
   confirmLabel,
   deviceListTitles,
   dryRunChoice,
+  itemNote,
   planLead,
   planRisks,
   planTitle,
@@ -91,12 +92,14 @@ export function ConfirmPlan({ spec, defaultDryRun, fetchPlan, deviceName, onConf
   const state = { acknowledged, proceedWithoutRestorePoint: proceed };
   const blocker = ready === null ? tr.plan.planning : confirmBlocker(ready, state);
   const allowed = ready !== null && canConfirm(ready, state);
-  const Icon = spec.kind === "rollback" ? RotateCcw : spec.kind === "deleteBackup" ? Trash2 : dryRun ? ListChecks : ShieldCheck;
+  const Icon = { install: dryRun ? ListChecks : ShieldCheck, rollback: RotateCcw, deleteBackup: Trash2, remove: PackageMinus, reinstall: RefreshCw }[spec.kind];
 
   let title: string;
   if (ready !== null) title = planTitle(ready);
   else if (spec.kind === "rollback") title = tr.plan.titleRollbackPending;
   else if (spec.kind === "deleteBackup") title = tr.plan.titleDeleteBackup;
+  else if (spec.kind === "remove") title = tr.plan.titleRemove;
+  else if (spec.kind === "reinstall") title = tr.plan.titleReinstall;
   else title = dryRun ? tr.plan.titleCheckPending : tr.plan.titleInstallPending;
 
   return (
@@ -292,7 +295,7 @@ function snapshotValue(snapshot: DriverSnapshot | null, none: string) {
 
 function PlanItemView({ item, deviceName }: { item: PlanItem; deviceName(id: DeviceId): string | null }) {
   const titles = deviceListTitles(item);
-  const method = INSTALL_METHOD_TEXT[item.installMethod];
+  const method = itemNote(item) ?? INSTALL_METHOD_TEXT[item.installMethod];
   return (
     <li className="plan-item">
       <p className="plan-item-head">
@@ -302,6 +305,13 @@ function PlanItemView({ item, deviceName }: { item: PlanItem; deviceName(id: Dev
       <KeyValueList className="plan-kv">
         {item.kind === "deleteBackup" ? (
           <KeyValue label={tr.plan.backedUpDriver}>{snapshotValue(item.to, tr.plan.notRecorded)}</KeyValue>
+        ) : item.kind === "reinstall" ? (
+          <KeyValue label={tr.plan.sameDriver}>{snapshotValue(item.to, tr.plan.notRecorded)}</KeyValue>
+        ) : item.kind === "remove" ? (
+          <>
+            <KeyValue label={tr.plan.removes}>{snapshotValue(item.from, tr.plan.notRecorded)}</KeyValue>
+            <KeyValue label={tr.plan.replacedBy}>{snapshotValue(item.to, tr.plan.noOtherDriver)}</KeyValue>
+          </>
         ) : (
           <>
             <KeyValue label={tr.plan.installedNow}>{snapshotValue(item.from, tr.plan.noDriverInstalled)}</KeyValue>
