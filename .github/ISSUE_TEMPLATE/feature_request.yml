@@ -1,0 +1,15 @@
+name: Idea / Öneri
+description: Something the app should do. / Uygulamanın yapması gereken bir şey.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do? / Ne yapmaya çalışıyorsunuz?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help? / Ne işinize yarardı?
+      description: For a new driver source, link the maker's own page. Mirrors and driver packs are not accepted. / Yeni bir kaynak için üreticinin kendi sayfasını ekleyin. Aynalar ve sürücü paketleri kabul edilmez.

@@ -1,117 +1,130 @@
 # Driver Manager
 
-A driver manager for Windows 10 and 11 (x64), built with Tauri 2, Rust and React. It lists
-the PC's hardware with its drivers and signatures, finds newer drivers from trusted sources
-only, verifies them and installs them after you confirm, with a restore point, a backup of
-the previous driver and a rollback.
+[![ci](https://github.com/mustafawiped/driver-manager/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mustafawiped/driver-manager/actions/workflows/ci.yml)
 
-- Searches Windows Update, the Microsoft Update Catalog, the Driver Store and the Dell, HP
-  and Lenovo catalogs; links to official pages for other makers.
-- Dry-run check: download, hash, signature, catalog and Windows' own ranking, no install.
-- Installs through a separate elevated helper (`dm-helper.exe`) that shows its own
-  confirmation dialog and records history.
-- Optional assistant (Claude, with your own Anthropic API key) that explains devices,
-  results and logs and can suggest a plan for you to review.
-- Turkish or English interface; follows Windows' display language unless you pick one in
-  Settings.
-- Updates itself from GitHub releases (signed with the updater key; can be turned off in
-  Settings).
+**English** · [Türkçe](README.tr.md)
 
-> **Not verified on real hardware:** installing, rolling back and the helper's UAC flow.
-> Try installs in a disposable VM, not on a PC you rely on. Builds are unsigned.
+**See every driver on your Windows PC, find newer ones from official sources only, and check
+exactly what would change before anything does.**
 
-Docs: [SPEC](docs/SPEC.md) · [ARCHITECTURE](docs/ARCHITECTURE.md) ·
-[CONTRACTS](docs/CONTRACTS.md) · [handover](docs/PHASE4_5_HANDOVER.md)
+Driver Manager is a desktop app for Windows 10 and 11 (x64), written in Rust with Tauri 2 and
+React. It has no driver database of its own and no mirrors: it asks Microsoft and the PC's maker.
+Every package it installs must be certified by Microsoft (WHQL) and must be one Windows itself
+ranks above the driver you have.
 
-## Prerequisites
+> [!WARNING]
+> **Early software. Scanning, searching and dry runs are what to try today.** Installing,
+> removing and rolling back drivers pass their automated tests, but have not been proven on real
+> hardware yet. Try those in a disposable virtual machine, not on a PC you rely on. The installer
+> is not code-signed, so Windows SmartScreen will warn about it. You can help with
+> [the VM checklist](docs/VM_CHECKLIST.md).
 
-- Windows 10 or 11 x64 with the WebView2 Runtime.
-- Rust via rustup (`rust-toolchain.toml` picks the toolchain).
-- Visual Studio 2022+ or Build Tools with "Desktop development with C++".
-- Node.js 24 and npm.
-- Tauri CLI: `cargo install tauri-cli --version "^2.13" --locked`
+## What it does
 
-## Run
+- **Shows what you have.** Every device with its driver's version, date, provider, signature and
+  problem code, and a readable breakdown of its hardware ID and driver rank.
+- **Searches official sources only.** The hosts it may contact are
+  [a fixed list compiled into the app](crates/dm-sources/allowlist.json), HTTPS only. You can
+  turn sources off; nobody can add one.
+- **Explains itself.** Each candidate says why it fits, or why no driver is offered.
+- **Dry run.** Downloads a package, checks its hash and signatures, asks Windows how it ranks,
+  and installs nothing.
+- **Keeps a way back.** Before an install it creates a restore point (or stops and asks you if
+  Windows cannot) and exports the third-party driver being replaced. History lists every change
+  and offers a rollback.
+- **Removes or reinstalls a driver** from the device's own page (from 0.1.5).
+- **English and Turkish**, following Windows' language.
 
-```powershell
-npm --prefix ui install
+No ads, no bundled software, no paid tier and no telemetry.
+
+## Install
+
+1. Download the `.msi` from [the latest release](https://github.com/mustafawiped/driver-manager/releases/latest).
+2. Run it. SmartScreen says "Windows protected your PC" because the file is unsigned. If you would
+   rather not run an unsigned installer, [build it yourself](CONTRIBUTING.md#build).
+3. Start with a **Quick check**, then use a **dry run** before you decide anything.
+
+It needs Windows 10 or 11 on x64 and the WebView2 Runtime. On ARM64 it only shows devices. On a PC
+whose driver updates are managed by an organization it reports and does not install.
+
+The app updates itself from this repository's releases, and checks each update against a public key
+built into the app. This is on by default; you can turn it off in Settings.
+
+## Where drivers come from
+
+| Source | What the app does |
+| --- | --- |
+| Microsoft Update Catalog | Searches by hardware ID, downloads, verifies and installs |
+| Driver store on this PC | Finds better drivers Windows already has, and installs them |
+| Windows Update | Shows what Windows Update offers. Those with no Catalog copy are installed from Windows Settings |
+| Dell, HP, Lenovo | Reads the maker's catalog for your model and shows what it lists. **Their `.exe` packages cannot be installed from the app yet** |
+| NVIDIA | Off by default. Shows the newest driver, does not install it |
+| ASUS, Acer, MSI, Surface, AMD, Intel, Realtek | Links to the official page |
+
+The Catalog, Lenovo and NVIDIA have no documented public API for this. Those adapters can break when
+the site changes, and are kept apart in the code for that reason.
+
+## What happens when you install
+
+```mermaid
+flowchart LR
+  A[You pick a driver] --> B[Plan: what changes,<br/>which risks]
+  B --> C[You confirm]
+  C --> D[App downloads it,<br/>checks hash, signature<br/>and Windows' ranking]
+  D --> E[UAC prompt<br/>starts the helper]
+  E --> F[Helper copies the files to an<br/>admin-only folder and<br/>checks them again]
+  F --> G[Helper's own<br/>confirmation dialog]
+  G --> H[Restore point<br/>and backup]
+  H --> I[Windows installs it]
+  I --> J[Check the device,<br/>write history]
 ```
 
-```powershell
-cargo tauri dev
-```
+- **The app never runs as administrator.** Only `dm-helper.exe` does, for one job, and then it
+  exits. There is no background service.
+- **The helper does not trust the app.** It hashes, verifies and ranks the package again, and its
+  dialog shows only facts it found itself.
+- **Signatures:** the package's catalog must chain to a pinned Microsoft root and carry the WHQL
+  usage. Every file the INF names must be in that catalog, and revocation must be checkable.
+  Attestation-signed packages are refused unless an administrator allows them by policy.
+- **Nothing is forced.** Windows' own ranking decides, and no force flag is used.
 
-This builds the helper, starts Vite on port 1420 and opens the window. The app runs
-unelevated; debug builds launch the helper only when `DM_UNSAFE_DEV_HELPER=1` is set.
+The threats this covers, and those it does not, are in
+[ARCHITECTURE.md, section 13](docs/ARCHITECTURE.md#13-security). To report a vulnerability, see
+[SECURITY.md](SECURITY.md).
 
-## Checks
+## Privacy
 
-Build the helper and the UI once per checkout (plain `cargo` needs both):
+Before the first search, the app shows what each source receives, and it searches only after you
+accept. The Catalog gets hardware IDs, Dell gets requests for your model's catalog, HP and Lenovo
+get the platform or machine type and the Windows version. Windows Update sends its own device data
+to Microsoft. At start, the app asks GitHub whether a newer version of itself exists, unless you
+turn that off.
 
-```powershell
-pwsh scripts/build-helper.ps1
-```
+**Optional assistant.** You can ask Claude about a device or a log with your own Anthropic API key.
+It is off by default, costs what Anthropic bills you, and can only read and suggest: any change
+still goes through the plan and the prompts above. Settings lists what it sends.
 
-```powershell
-npm --prefix ui run build
-```
+## Known limits
 
-Then:
+- Installing, removing and rolling back are not yet proven on real hardware.
+- The MSI and both programs are unsigned.
+- Only `.cab` packages and drivers already on the PC can be installed.
+- A certified driver can still be a bad driver, and the app does not check packages against a list
+  of known vulnerable drivers.
+- No firmware or BIOS updates, no ARM64 installs, no offline driver packs.
 
-```powershell
-npm --prefix ui run check:bindings
-```
+The full list is in [ARCHITECTURE.md, section 24](docs/ARCHITECTURE.md#24-known-limitations).
 
-```powershell
-cargo test --workspace
-```
+**Looking for something else?** For a PC with no network driver, see
+[Snappy Driver Installer Origin](https://www.glenn.delahoy.com/snappy-driver-installer-origin/), which works offline from
+driver packs. To clean up old packages in the driver store, see
+[Driver Store Explorer](https://github.com/lostindark/DriverStoreExplorer).
 
-```powershell
-cargo clippy --workspace --all-targets -- -D warnings
-```
+## Contributing
 
-```powershell
-npm --prefix ui test
-```
+Bug reports, "it found the wrong driver" reports and VM test results are the most useful things you
+can send now. [CONTRIBUTING.md](CONTRIBUTING.md) has the setup, the checks and the code layout.
+The design is in [ARCHITECTURE.md](docs/ARCHITECTURE.md) and [CONTRACTS.md](docs/CONTRACTS.md), the
+interface in [DESIGN.md](ui/DESIGN.md).
 
-Run `check:bindings` before `cargo test`, which rewrites `ui/src/bindings`. Live tests
-that contact Windows Update are `#[ignore]`d; tests marked
-`#[ignore = "VM only: changes the system"]` must never run outside a disposable VM. CI
-(`.github/workflows/ci.yml`) runs all checks and builds the MSI.
-
-## Package
-
-```powershell
-cargo tauri build --bundles msi
-```
-
-A per-machine MSI into `%ProgramFiles%\Driver Manager`. Set `DM_SIGN_THUMBPRINT` to sign
-(`scripts/sign.ps1`).
-
-## Preview the UI in a browser
-
-```powershell
-npm --prefix ui run dev
-```
-
-Open http://localhost:1420/preview.html. Commands are answered from fixtures; add
-`?state=` (for example `install`, `history`, `assistant-reply`; the full list is at the top
-of `ui/src/dev/preview.tsx`) and `&lang=en` for an English Windows.
-
-## Layout
-
-```text
-crates/dm-core      shared types; the TypeScript bindings come from here
-crates/dm-windows   all unsafe Windows calls (SetupAPI, WUA, restore points, install)
-crates/dm-pipeline  inventory, search, matching, plans, jobs, history, logs
-crates/dm-net       allow-listed HTTPS client
-crates/dm-sources   driver sources
-crates/dm-helper    the elevated executor
-crates/dm-assistant the Claude assistant
-src-tauri/          Tauri commands and state
-ui/                 React 19 + Vite + TypeScript
-docs/               spec, architecture, contracts
-```
-
-Logs: `%LOCALAPPDATA%\DriverManager\logs\app\` (app) and
-`%ProgramData%\DriverManager\logs\helper\` (helper).
+Much of this code was written with an AI coding assistant (Claude); the commits say so.

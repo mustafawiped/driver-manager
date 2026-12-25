@@ -1,0 +1,50 @@
+name: Wrong or missing driver / Yanlış ya da eksik sürücü
+description: The app offered a driver that does not fit, or missed one. / Uygulama uymayan bir sürücü önerdi ya da birini bulamadı.
+labels: [matching]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Which one? / Hangisi?
+      options:
+        - It offered a driver that does not fit / Uymayan bir sürücü önerdi
+        - It missed a newer official driver / Daha yeni resmî sürücüyü bulamadı
+        - It said "up to date", and that is wrong / "Güncel" dedi ama değil
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device / Cihaz
+      placeholder: Realtek PCIe GbE Family Controller
+    validations:
+      required: true
+  - type: textarea
+    id: ids
+    attributes:
+      label: Hardware IDs / Donanım kimlikleri
+      description: Copy them from the device's page. Leave out the device instance ID, since it can contain a serial number. / Cihazın sayfasından kopyalayın. Cihaz örneği kimliğini yazmayın, seri numarası içerebilir.
+      placeholder: PCI\VEN_10EC&DEV_8168&SUBSYS_...
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: drivers
+    attributes:
+      label: Installed driver, and what the app offered / Kurulu sürücü ve önerilen
+      placeholder: |
+        Installed: provider, version, date
+        Offered: provider, version, date, source
+    validations:
+      required: true
+  - type: input
+    id: official
+    attributes:
+      label: Official page of the right driver / Doğru sürücünün resmî sayfası
+      description: Only the maker's or Microsoft's own site. / Yalnızca üreticinin ya da Microsoft'un sitesi.
+  - type: input
+    id: pc
+    attributes:
+      label: PC model, Windows build and app version / Bilgisayar modeli, Windows ve uygulama sürümü
+    validations:
+      required: true

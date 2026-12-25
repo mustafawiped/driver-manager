@@ -1,0 +1,55 @@
+name: Bug / Hata
+description: Something does not work. / Bir şey çalışmıyor.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English or Turkish, either is fine. / Türkçe ya da İngilizce yazabilirsiniz.
+        If a driver change broke a device, first roll it back from **History**, or use System Restore.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect? / Ne oldu, ne bekliyordunuz?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps / Adımlar
+      placeholder: |
+        1.
+        2.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Driver Manager version / Sürüm
+      placeholder: 0.1.4
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows edition and build / Windows sürümü (winver)
+      placeholder: Windows 11 Pro, build 26200
+    validations:
+      required: true
+  - type: dropdown
+    id: changed
+    attributes:
+      label: Did a driver change? / Bir sürücü değişti mi?
+      options:
+        - No, I was scanning, searching or doing a dry run / Hayır
+        - Yes, after an install / Evet, kurulumdan sonra
+        - Yes, after a rollback, removal or reinstall / Evet, geri alma, kaldırma ya da yeniden yüklemeden sonra
+        - I do not know / Bilmiyorum
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log / Günlük
+      description: History > Log. Read it before you paste it, since it can name your devices. / Geçmiş > Günlük. Yapıştırmadan önce okuyun, cihaz adları içerebilir.
+      render: text

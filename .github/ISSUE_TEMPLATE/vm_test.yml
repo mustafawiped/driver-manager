@@ -1,0 +1,27 @@
+name: VM test result / Sanal makine test sonucu
+description: You ran docs/VM_CHECKLIST.md. / docs/VM_CHECKLIST.md listesini çalıştırdınız.
+labels: [vm-test]
+body:
+  - type: input
+    id: setup
+    attributes:
+      label: VM software, Windows edition and build, app version / Sanal makine, Windows ve uygulama sürümü
+      placeholder: Hyper-V, Windows 11 Pro 26200, Driver Manager 0.1.4
+    validations:
+      required: true
+  - type: textarea
+    id: results
+    attributes:
+      label: Results by number / Numaraya göre sonuçlar
+      placeholder: |
+        1 pass
+        2 pass
+        6 fail: ...
+        8 skipped: no such device
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log of anything that failed / Başarısız olanların günlüğü
+      render: text
